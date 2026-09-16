@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# typing monkey — one-liner runner (venv auto-setup)
+# taptype — one-liner runner (venv auto-setup)
 set -e
 DIR="$(cd "$(dirname "$0")" && pwd)"
 VENV="$DIR/venv"
@@ -14,4 +14,4 @@ if [ ! -x "$PY" ]; then
   echo "✓ venv hazır"
 fi
 
-exec "$VENV/bin/typing-monkey" "$@"
+exec "$VENV/bin/taptype" "$@"

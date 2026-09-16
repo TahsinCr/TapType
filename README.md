@@ -1,12 +1,12 @@
-# typing monkey — terminal
+# taptype — terminal
 
 minimal, beautiful monkeytype for your terminal.  
-**sadece küçük harf • ingilizce • 30s / 50s • daktilo sesi • hatasız akış**
+**sadece küçük harf • ingilizce • 30s / 50s • düşük gecikmeli daktilo sesi • hatasız akış**
 
-> site gibi hissettirir, terminalde çalışır. `pip install` ile tek komut, `pip uninstall` ile tertemiz silinir. çöp bırakmaz.
+> site gibi hissettirir, terminalde çalışır. `venv` ile kur, `rm -rf venv` ile tertemiz sil. sistem pip'ini kirletmez.
 
 ```
- typing monkey
+ taptype
   [ 30s ]  50s  •  english  •  ♪ on
  ────────────────────────────────────
    breeze  canvas  whisper  harbor  summit  cascade  meadow  horizon
@@ -15,7 +15,7 @@ minimal, beautiful monkeytype for your terminal.
 
    type to start • focus • breathe
 
-   tab + enter — restart  •  ctrl+backspace — clear word  •  m — sound
+   tab + enter — restart  •  ctrl+backspace — clear word  •  m — sound  •  Q — quit
 ```
 
 ---
@@ -27,67 +27,58 @@ minimal, beautiful monkeytype for your terminal.
 - **ctrl + backspace** kelimeyi anında temizler
 - **canlı sayaç** — üstte `time` + `wpm` + `acc` her saniye güncellenir, yanıp sönen sarı imleç `▏`
 - **30s ve 50s modları** — `1` / `2` ile anında değişir, `tab` / `enter` / `esc` ile reset
-- **~1055 kelimelik havuz** — monkeytype `english_1k` tabanlı, küçük harfe normalize edildi, tekrar önleyici karıştırma (son 8 içinde aynı kelime gelmez)
-- **daktilo sesi** — her tuşta mekanik `click`, hatada tok ses. macOS `afplay`, Linux `paplay`/`aplay`, Windows `winsound`. `m` ile aç/kapat. ses dosyası ilk çalışmada sentezlenir, harici bağımlılık yok
-- **gerçek wpm grafiği** — dandik değil: `█ ▇ ▆ ▅` bloklarla, `raw` için `░` gölge, doğru oranlanmış eksenler, sonuç ekranında ortalanmış
-- **sonuç ekranı** — `wpm / raw / acc / chars (correct/incorrect/extra/missed) / time`, altında grafik
-- **responsive** — 50×16'dan 200×60'a kadar temalı, ortalanmış layout, renkler 256-palete optimize (bg #323437, sub #646669, main #d1d0c5, caret #e2b714, error #ca4754)
-- **tek dosya ruhu, ürün iskeleti** — `pip`/`pipx` ile kur, `typing-monkey`, `monkeytype`, `tm` komutlarından biri ile çalıştır
+- **~1055 kelimelik havuz** — monkeytype `english_1k` tabanlı, küçük harfe normalize, tekrar önleyici (son 8'de aynı kelime gelmez) — 200 kelime yetmezdi, bu yeterli
+- **düşük gecikmeli daktilo sesi** — macOS'ta `AudioToolbox` (`AudioServicesPlaySystemSound` via `ctypes`) ile anında, gecikmesiz; Linux `paplay`/`aplay` kuyruklu, Windows `winsound`. `m` ile aç/kapat. ses dosyası ilk çalışmada 7ms crisp click olarak sentezlenir, `q` input'tur `Q` (shift+q) çıkış — artık çakışma yok
+- **gerçek wpm grafiği** — dandik değil: `█ ▇ ▆ ▅` bloklar, `raw` için `░` gölge, doğru oranlanmış eksenler, sonuç ekranında ortalanmış
+- **sonuç ekranı** — `wpm / raw / acc / chars (correct/incorrect/extra/missed) / time` + grafik
+- **responsive** — 50×16'dan 200×60'a kadar, ortalanmış, 256-renk optimize (bg #323437, sub #646669, main #d1d0c5, caret #e2b714, error #ca4754)
+- **ürün iskeleti** — `taptype`, `tt` komutları, `venv` first, tek komut kur, tek komut sil
 
 ---
 
 ## 🚀 kurulum
 
 ### gereksinim
-- python 3.8+ 
-- macOS / linux terminal (iterm2, kitty, gnome-terminal, alacritty hepsi olur)  
-- windows: `pip install windows-curses` gerekir (otomatik değilse manuel)
+- python 3.8+
+- macOS / linux terminal (iterm2, kitty, gnome-terminal, alacritty)
+- windows: `pip install windows-curses`
 
-### önerilen — venv ile (temiz, sistem python'u kirletmez)
+### önerilen — venv ile (temiz)
 
 ```bash
-git clone https://github.com/you/typing-monkey.git
-cd typing-monkey
+git clone https://github.com/you/taptype.git
+cd taptype
 
 python3 -m venv venv
 source venv/bin/activate          # windows: venv\Scripts\activate
 
 pip install -r requirements.txt   # sıfır bağımlılık, uyumluluk için
-pip install -e .                  # geliştirme modu — düzenle, anında yansır
+pip install -e .                  # düzenle, anında yansır
 
-typing-monkey
-# aliaslar da aynı:
-monkeytype
-tm
-python -m typing_monkey
+taptype
+# alias:
+tt
+python -m taptype
+# venv'siz:
+./run.sh
+./venv/bin/taptype
 ```
 
-> `venv/` klasörü `.gitignore`'da — repo'ya girmez, silmesi tek komut. sistem `pip`'ine asla `--break-system-packages` gerekmez.
+> `venv/` `.gitignore`'da — repo'ya girmez. `--break-system-packages` gerekmez.
 
-### alternatif — pipx (izole uygulama)
+### alternatif — pipx
 
 ```bash
 pipx install .
-typing-monkey
+taptype
 ```
 
-### geliştirme modu (venv içinde)
+### çalıştır
 
 ```bash
-source venv/bin/activate
-pip install -e .
-typing-monkey
-```
-
-### çalıştır (venv aktifken)
-
-```bash
-typing-monkey
-monkeytype
-tm
-python -m typing_monkey
-# venv dışındaysan:
-./venv/bin/typing-monkey
+taptype
+tt
+python -m taptype
 ```
 
 ---
@@ -95,19 +86,16 @@ python -m typing_monkey
 ## 🗑️ kaldırma — tertemiz
 
 ```bash
-# venv ile kurduysan — tek komut, çöp yok:
+# venv ile kurduysan:
 deactivate 2>/dev/null; rm -rf venv
-# cache temizle (isteğe bağlı)
-rm -rf ~/.cache/typing-monkey
-rm -f /tmp/typing_monkey_click.wav
+rm -rf ~/.cache/taptype
+rm -f /tmp/taptype_click.wav
 rm -f assets/click.wav
 
 # pip/pipx ile kurduysan:
-pip uninstall typing-monkey -y
-pipx uninstall typing-monkey
+pip uninstall taptype -y
+pipx uninstall taptype
 ```
-
-git repo'yu silmek istersen sadece klasörü sil — sistemde iz bırakmaz, global ayar yazmaz. `venv` zaten proje içinde izole.
 
 ---
 
@@ -116,7 +104,7 @@ git repo'yu silmek istersen sadece klasörü sil — sistemde iz bırakmaz, glob
 | tuş | iş |
 |-----|-----|
 | yaz | sayaç ilk harfte başlar |
-| `space` | kelimeyi bitir, sonrakine geç (yanlış da olsa geçer, kırmızı kalır) |
+| `space` | kelimeyi bitir, sonrakine geç (yanlış da olsa geçer) |
 | `backspace` | sadece içindeki kelimeyi siler |
 | `ctrl + backspace` / `ctrl + w` | kelimeyi komple siler |
 | `tab` veya `enter` | yeniden başlat |
@@ -124,72 +112,71 @@ git repo'yu silmek istersen sadece klasörü sil — sistemde iz bırakmaz, glob
 | `1` | 30s modu |
 | `2` | 50s modu |
 | `m` | daktilo sesi aç/kapat |
-| `ctrl + c` / `q` (sonuçta) | çık |
+| `Q` (büyük Q) | çık — `q` küçük harf her zaman yazılır, çakışma yok |
+| `ctrl + c` | çık |
 
-**hesaplama:**
-- `wpm = (doğru karakter + doğru space) / 5 / dakika` — monkeytype formülü
-- `raw = tüm tuşlar / 5 / dakika`
-- `acc = doğru tuş / toplam tuş * 100`
+**hesaplama:** `wpm = (doğru karakter + doğru space)/5/dk` • `raw = tüm tuş/5/dk` • `acc = doğru/toplam*100`
 
 ---
 
 ## 🎨 tasarım notları
 
-- **minimal** — noktalama, büyük harf, sayı yok. sadece `a-z` ve `space`
-- **görsel hiyerarşi** — başlık dim, mod seçici sarı `REVERSE` ile vurgulu, kelimeler ortada 78 kolonla sınırlandırıldı, footer en altta dim
-- **imleç** — `BLINK_INTERVAL 0.53s`, sarı underline, yazarken solid
-- **grafik** — `GRAPH_W 52 × GRAPH_H 7`, üstte `max_wpm`, altta `0s—50s`, `█` dolu, `░` raw gölge. oranlı, yumuşak blok geçişli
-- **ses** — 12ms'lik 1100Hz+2400Hz karışımı + noise, `exp(-t*380)` zarfı ile mekanik çıt. `subprocess.Popen` ile non-blocking
+- **minimal** — noktalama/büyük harf/sayı yok, sadece `a-z` + `space`
+- **imleç** — `0.53s` blink, sarı underline
+- **grafik** — `52×7`, `█` dolu `░` raw, max/mid/0 etiketli
+- **ses** — 7ms 1450Hz + 2750Hz, `exp(-t*520)` zarf, macOS'ta `AudioServicesPlaySystemSound` ile ~2ms gecikme (eski `afplay` spawn ~120ms gecikmeli/bozuktu, düzeltildi), Linux kuyruklu worker ile pile-up yok
 
 ---
 
-## 📦 proje yapısı
+## 📦 yapı
 
 ```
-typing-monkey/
-├── pyproject.toml          # pip metadata, console_scripts
+taptype/
+├── pyproject.toml          # name=taptype, scripts: taptype, tt
 ├── README.md
 ├── LICENSE (MIT)
-├── assets/                 # sentezlenen click.wav buraya düşer
-└── typing_monkey/
+├── requirements.txt        # sıfır runtime deps
+├── Makefile                # make venv / run / clean / uninstall
+├── run.sh                  # ./run.sh — venv auto-setup
+├── assets/                 # click.wav sentezlenir (gitignore)
+└── taptype/
     ├── __init__.py
-    ├── __main__.py         # python -m typing_monkey
-    ├── app.py              # curses engine + ui + stats + graph
+    ├── __main__.py         # python -m taptype
+    ├── app.py              # curses engine + stats + graph
     ├── words.py            # 1055 kelime + generate_sequence()
-    ├── sound.py            # click sentezi + afplay/paplay/aplay
-    └── theme.py            # palette + curses color pairs
+    ├── sound.py            # AudioToolbox/low-latency + queued fallback
+    └── theme.py            # palette + curses pairs
 ```
 
 ---
 
 ## 🔧 sorun giderme
 
-**ses gelmiyor** → `m` ile aç, terminalin sesi kısık olabilir, `afplay assets/click.wav` manuel dene. linux'ta `paplay` veya `aplay` kurulu mu kontrol et.
+**ses yok** → `m` ile aç, `afplay assets/click.wav` dene (macOS). linux'ta `paplay` kurulu mu? ses artık gecikmesiz — eski sürümde `afplay` spawn gecikmeli/bozuktu, `sound.py` yenilendi.
 
-**renkler soluk** → terminalin 256-color desteklesin. `echo $TERM` → `xterm-256color` olmalı. iterm2/kitty'de varsayılan zaten.
+**q yazılmıyor** → artık `q` her zaman yazılır, çıkış için `Q` (shift+q) kullan.
 
-**windows'ta hata** → `pip install windows-curses` sonra tekrar dene.
+**renk soluk** → `echo $TERM` → `xterm-256color` olmalı.
 
-**terminal çok küçük uyarısı** → pencereyi 50×16 üstüne büyüt.
+**terminal küçük** → 50×16 büyüt, `Q` ile çık.
+
+**windows** → `pip install windows-curses`.
 
 ---
 
-## 🛣️ yol haritası (isteğe bağlı)
+## 🛣️ yol haritası
 
-- [ ] `words 50 / 100` modu (kelime bazlı)
-- [ ] `quote` modu
-- [ ] geçmiş kaydı `~/.cache/typing-monkey/history.json` + `pb` rozeti
-- [ ] tema seçici (serika, vs code, oblivion)
-- [ ] online leaderboard (gönüllü)
-
-PR'lar açık — minimal ruhu bozmayacak eklemeler memnuniyetle.
+- [ ] `words 50/100` modu
+- [ ] quote modu
+- [ ] `~/.cache/taptype/history.json` + pb
+- [ ] tema seçici
 
 ---
 
 ## 📜 lisans
 
-MIT — istediğin gibi kullan, sat, değiştir. tek ricamız: çatalarsan adını koru.
+MIT — istediğin gibi kullan. çatalarsan adını koru.
 
 ---
 
-<p align="center"><sub>made with focus • terminal first • monkeytype-inspired • typing monkey 1.0.0</sub></p>
+<p align="center"><sub>taptype 1.0.0 • terminal first • monkeytype-inspired • made with focus</sub></p>

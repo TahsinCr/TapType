@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-typing monkey — minimal, beautiful monkeytype for the terminal
+taptype — minimal, beautiful monkeytype for the terminal
 • only lowercase english words
 • gray = untyped, white = correct, red = error, yellow caret
 • monkeytype-accurate backspace (no return after space), live wpm, 30s / 50s
@@ -160,7 +160,7 @@ def _build_lines(words: List[str], available_w: int) -> List[List[int]]:
 def _draw_header(stdscr, w: int, h: int, mode_idx: int, time_left: int, live_wpm: int, live_acc: float, muted: bool, started: bool, finished: bool):
     """top area: logo + mode selector + live stats"""
     # logo centered
-    logo = "typing monkey"
+    logo = "taptype"
     try:
         stdscr.addstr(1, max(0, (w - len(logo)) // 2), logo, attr_sub_dim() | curses.A_BOLD)
     except curses.error:
@@ -221,7 +221,7 @@ def _draw_footer(stdscr, w: int, h: int, mode_idx: int, finished: bool):
             ("tab", "restart"),
             ("enter", "restart"),
             ("1/2", "mode"),
-            ("q", "quit"),
+            ("Q", "quit"),
         ]
     else:
         hints = [
@@ -231,19 +231,20 @@ def _draw_footer(stdscr, w: int, h: int, mode_idx: int, finished: bool):
             ("2", "50s"),
             ("m", "sound"),
             ("esc", "reset"),
+            ("Q", "quit"),
         ]
     # center
     txt = "  ".join(f"{k} — {v}" for k, v in hints)
     # truncate if too long
     if len(txt) > w - 4:
-        txt = "tab·enter restart • esc reset • q quit"
+        txt = "tab·enter restart • esc reset • Q quit"
     try:
         stdscr.addstr(y, max(0, (w - len(txt)) // 2), txt, attr_sub_dim())
     except curses.error:
         pass
     # bottom brand dim
     try:
-        br = "minimal • lowercase only • terminal • monkeytype-inspired"
+        br = "minimal • lowercase only • terminal • taptype"
         if len(br) < w - 4 and y + 1 < h - 1:
             stdscr.addstr(y + 1, max(0, (w - len(br)) // 2), br, attr_sub_dim() | curses.A_DIM)
     except curses.error:
@@ -701,15 +702,14 @@ def _inner(stdscr):
             msg = "terminal too small — resize to at least 50x16"
             try:
                 stdscr.addstr(h // 2, max(0, (w - len(msg)) // 2), msg, attr_error())
-                stdscr.addstr(h // 2 + 1, max(0, (w - 18) // 2), "press q to quit", attr_sub_dim())
+                stdscr.addstr(h // 2 + 1, max(0, (w - 18) // 2), "press Q to quit", attr_sub_dim())
                 stdscr.refresh()
             except curses.error:
                 pass
             # still handle input to quit
             key = stdscr.getch()
-            if key in (ord('q'), ord('Q'), 27):
-                # esc may be resize, but q quits
-                if key in (ord('q'), ord('Q')):
+            if key in (ord('Q'), 27):
+                if key == ord('Q'):
                     break
             continue
 
@@ -749,16 +749,14 @@ def _inner(stdscr):
             curses.update_lines_cols()
             continue
 
-        # global quit: ctrl+c (3), q when finished? but also q anytime? make q quit only when finished or ctrl+q? let's make q quit always if not typing? but user might type q as word char.
-        # We only treat q as quit if finished or if no typing started and pressing q alone? Simpler: ctrl+c always quits, q quits when finished.
-        # But allow esc+q? We'll implement: if finished and key in (ord('q'), ord('Q')): break
-        # Also ctrl+c (3) always break
-
+        # quit: ctrl+c always, Q (shift+q) anywhere — q lowercase is always typed input, no conflict
         if key == 3:  # ctrl+c
+            break
+        if key == ord('Q'):
             break
 
         if finished:
-            if key in (ord('q'), ord('Q')):
+            if key == ord('Q'):
                 break
             if key in (10, 13, curses.KEY_ENTER, 9, ord('r'), ord('R')):
                 # tab, enter, r => restart same mode
@@ -944,21 +942,22 @@ def _inner(stdscr):
 
 
 def _print_help():
-    help_text = """typing monkey — terminal monkeytype
+    help_text = """taptype — terminal monkeytype
 
 usage:
-  typing-monkey           start (30s mode)
-  typing-monkey --help    show this help
-  typing-monkey --version show version
-  python -m typing_monkey [--help|--version]
+  taptype           start (30s mode)
+  taptype --help    show this help
+  taptype --version show version
+  python -m taptype [--help|--version]
 
 keys inside:
   type to start • space next word • backspace delete
   ctrl+backspace clear word • 1 → 30s • 2 → 50s
-  tab/enter restart • esc reset • m sound • ctrl+c quit
+  tab/enter restart • esc reset • m sound • Q quit • ctrl+c quit
+  note: q is typed (lowercase), Q (shift+q) quits
 
 modes: 30s  50s  •  language: english (lowercase only)
-sound: daktilo click via afplay/paplay/aplay • toggle with m
+sound: daktilo click • toggle with m
 docs: cat README.md
 """
     sys.stdout.write(help_text)
@@ -969,7 +968,7 @@ def main():
         return
     if len(sys.argv) > 1 and sys.argv[1] in ("-v", "--version", "version"):
         from . import __version__
-        sys.stdout.write(f"typing-monkey {__version__}\n")
+        sys.stdout.write(f"taptype {__version__}\n")
         return
     try:
         curses.wrapper(_inner)
@@ -978,7 +977,7 @@ def main():
     except curses.error as e:
         # fallback message if terminal issue
         sys.stderr.write(f"terminal error: {e}\n")
-        sys.stderr.write("try resizing terminal or running with: python -m typing_monkey\n")
+        sys.stderr.write("try resizing terminal or running with: python -m taptype\n")
     except Exception as e:
         # ensure terminal restored
         try:
