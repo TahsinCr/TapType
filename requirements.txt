@@ -1,0 +1,5 @@
+# typing-monkey has zero runtime dependencies (stdlib only: curses, wave, subprocess)
+# this file exists for venv/pip compatibility and CI
+# build requires hatchling (declared in pyproject.toml)
+
+# no runtime deps
