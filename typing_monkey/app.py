@@ -943,7 +943,34 @@ def _inner(stdscr):
         # loop
 
 
+def _print_help():
+    help_text = """typing monkey — terminal monkeytype
+
+usage:
+  typing-monkey           start (30s mode)
+  typing-monkey --help    show this help
+  typing-monkey --version show version
+  python -m typing_monkey [--help|--version]
+
+keys inside:
+  type to start • space next word • backspace delete
+  ctrl+backspace clear word • 1 → 30s • 2 → 50s
+  tab/enter restart • esc reset • m sound • ctrl+c quit
+
+modes: 30s  50s  •  language: english (lowercase only)
+sound: daktilo click via afplay/paplay/aplay • toggle with m
+docs: cat README.md
+"""
+    sys.stdout.write(help_text)
+
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help", "help"):
+        _print_help()
+        return
+    if len(sys.argv) > 1 and sys.argv[1] in ("-v", "--version", "version"):
+        from . import __version__
+        sys.stdout.write(f"typing-monkey {__version__}\n")
+        return
     try:
         curses.wrapper(_inner)
     except KeyboardInterrupt:
