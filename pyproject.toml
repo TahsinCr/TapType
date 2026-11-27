@@ -49,14 +49,12 @@ packages = ["taptype"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "assets/sounds" = "taptype/assets/sounds"
-"assets/click.wav" = "taptype/assets/click.wav"
 
 [tool.hatch.build.targets.sdist]
 include = [
   "/main.py",
   "/taptype",
   "/assets/sounds",
-  "/assets/click.wav",
   "/tests",
   "/README.md",
   "/LICENSE",
