@@ -1,4 +1,4 @@
-# python
+# Python
 __pycache__/
 *.py[cod]
 *.pyo
@@ -13,16 +13,24 @@ env/
 .env
 *.log
 
-# os
+# Testing & tooling
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+coverage.xml
+
+# OS
 .DS_Store
 Thumbs.db
 
-# history
+# Runtime artifacts
 .history.json
 click.wav
 /tmp/
 
-# editor
+# Editors
 .vscode/
 .idea/
 *.swp

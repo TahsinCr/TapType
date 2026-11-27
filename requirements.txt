@@ -1,5 +1,3 @@
-# taptype has zero runtime dependencies (stdlib only: curses, wave, subprocess, ctypes)
-# this file exists for venv/pip compatibility and CI
-# build requires hatchling (declared in pyproject.toml)
-
-# no runtime deps
+# taptype uses Python stdlib only on macOS and Linux.
+# On Windows, windows-curses is installed automatically via pyproject.toml.
+windows-curses>=2.3.0; sys_platform == 'win32'

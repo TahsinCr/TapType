@@ -1,32 +1,44 @@
 [project]
 name = "taptype"
 version = "1.0.0"
-description = "Minimal, beautiful monkeytype-inspired typing test for your terminal — 30s / 50s, lowercase only"
+description = "Minimal, monkeytype-inspired typing test for your terminal"
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "MIT" }
-authors = [{ name = "taptype", email = "hello@taptype.local" }]
+authors = [{ name = "taptype" }]
 keywords = ["typing", "monkeytype", "terminal", "tui", "curses", "wpm", "taptype"]
 classifiers = [
   "Environment :: Console :: Curses",
   "Intended Audience :: End Users/Desktop",
   "License :: OSI Approved :: MIT License",
   "Operating System :: MacOS",
+  "Operating System :: Microsoft :: Windows",
   "Operating System :: POSIX :: Linux",
   "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.8",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
   "Topic :: Games/Entertainment",
   "Topic :: Utilities",
 ]
-dependencies = []
+dependencies = [
+  "windows-curses>=2.3.0; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=7.4",
+  "ruff>=0.4",
+  "mypy>=1.8",
+]
 
 [project.urls]
 Homepage = "https://github.com/taptype/taptype"
 Repository = "https://github.com/taptype/taptype"
 Issues = "https://github.com/taptype/taptype/issues"
-
-[project.scripts]
-taptype = "taptype.app:main"
-tt = "taptype.app:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -35,10 +47,34 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["taptype"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"assets/sounds" = "taptype/assets/sounds"
+"assets/click.wav" = "taptype/assets/click.wav"
+
 [tool.hatch.build.targets.sdist]
 include = [
+  "/main.py",
   "/taptype",
-  "/assets",
+  "/assets/sounds",
+  "/assets/click.wav",
+  "/tests",
   "/README.md",
   "/LICENSE",
+  "/pyproject.toml",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py38"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+
+[tool.mypy]
+warn_return_any = true
+warn_unused_ignores = true
+check_untyped_defs = true

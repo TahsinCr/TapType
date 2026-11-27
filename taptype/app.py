@@ -1,991 +1,612 @@
 #!/usr/bin/env python3
-"""
-taptype — minimal, beautiful monkeytype for the terminal
-• only lowercase english words
-• gray = untyped, white = correct, red = error, yellow caret
-• monkeytype-accurate backspace (no return after space), live wpm, 30s / 50s
-• typewriter click, high-quality wpm graph
-"""
+"""taptype — minimal, monkeytype-inspired terminal typing test."""
 
+from __future__ import annotations
+
+import argparse
 import curses
-import time
-import random
-import sys
 import math
-from typing import List, Tuple
+import os
+import sys
+import time
+from typing import List, Optional, Sequence, Tuple
 
-from .words import generate_sequence, WORDS
-from . import sound
-from .theme import init_colors, attr_sub, attr_sub_dim, attr_main, attr_main_bold, attr_error, attr_error_dim, attr_caret, attr_caret_line, attr_accent, attr_success
+from . import __version__, sound
+from .engine import (
+    FinalStats,
+    MODE_LABELS,
+    TypingSession,
+    build_lines,
+)
+from .theme import (
+    attr_accent,
+    attr_caret,
+    attr_caret_line,
+    attr_error,
+    attr_error_dim,
+    attr_main,
+    attr_sub,
+    attr_sub_dim,
+    init_colors,
+)
+from .words import WORDS
 
-MODES = [30, 50]
-MODE_LABELS = ["30s", "50s"]
-
-# layout constants
-MAX_WORDS = 300
-REPLENISH_AT = 40  # when cur_word near end, generate more
 GRAPH_H = 7
 GRAPH_W = 52
+MIN_TERM_W = 50
+MIN_TERM_H = 16
 
-# caret blink
-BLINK_INTERVAL = 0.53
-
-
-def _visible_correct_chars(words: List[str], inputs: List[str], cur_word: int) -> int:
-    """count currently visible correct characters (for live net wpm)"""
-    correct = 0
-    # completed words
-    for i in range(cur_word):
-        w = words[i]
-        t = inputs[i]
-        # count matching chars up to min len
-        for j in range(min(len(w), len(t))):
-            if t[j] == w[j]:
-                correct += 1
-        # if word fully correct, count space as 1 char (except maybe last, but fine)
-        if t == w:
-            correct += 1
-    # current word partial
-    if cur_word < len(words):
-        w = words[cur_word]
-        t = inputs[cur_word]
-        for j in range(min(len(w), len(t))):
-            if t[j] == w[j]:
-                correct += 1
-        # not counting space yet
-    return correct
+_CLEAR_WORD_KEYS = (23, 127) if sys.platform == "win32" else (23, 8)
+_BACKSPACE_KEYS = (
+    (curses.KEY_BACKSPACE, 8, 263)
+    if sys.platform == "win32"
+    else (curses.KEY_BACKSPACE, 127, 263)
+)
 
 
-def _compute_final_stats(words: List[str], inputs: List[str], cur_word: int, duration: float, elapsed: float):
-    """returns dict with wpm, raw, acc, counts"""
-    correct_chars = 0
-    incorrect_chars = 0
-    extra_chars = 0
-    missed_chars = 0
-    correct_spaces = 0
-    total_spaces = 0
-
-    # we consider words up to cur_word inclusive of partial
-    # for completed words, total_spaces is number of spaces pressed (cur_word spaces if each completed word had space)
-    # but we approximate as max(0, cur_word)  (since each space moves to next word)
-    # for final partial word that wasn't spaced, no space counted
-    total_spaces = cur_word  # each jump is a space
-    # correct spaces only if previous word was correct
-    for i in range(cur_word):
-        if inputs[i] == words[i]:
-            correct_spaces += 1
-
-    for i in range(cur_word):
-        w = words[i]
-        t = inputs[i]
-        # compare up to max
-        for j in range(max(len(w), len(t))):
-            if j < len(w) and j < len(t):
-                if t[j] == w[j]:
-                    correct_chars += 1
-                else:
-                    incorrect_chars += 1
-            elif j < len(w) and j >= len(t):
-                missed_chars += 1
-            elif j >= len(w) and j < len(t):
-                extra_chars += 1
-    # current partial word
-    if cur_word < len(words):
-        w = words[cur_word]
-        t = inputs[cur_word]
-        for j in range(max(len(w), len(t))):
-            # for live final, count only typed part + missing if word was attempted partially?
-            # if timer ended mid-word, missing chars are missed
-            if j < len(w) and j < len(t):
-                if t[j] == w[j]:
-                    correct_chars += 1
-                else:
-                    incorrect_chars += 1
-            elif j < len(w) and j >= len(t):
-                # only count as missed if user started typing this word
-                if len(t) > 0:
-                    missed_chars += 1
-            elif j >= len(w) and j < len(t):
-                extra_chars += 1
-
-    # time in minutes
-    mins = max(elapsed, 1) / 60.0
-    # net wpm uses correct chars + correct spaces
-    wpm = round((correct_chars + correct_spaces) / 5 / mins) if mins > 0 else 0
-    raw_chars = correct_chars + incorrect_chars + extra_chars + missed_chars + total_spaces
-    raw = round(raw_chars / 5 / mins) if mins > 0 else 0
-    total_typed_chars = correct_chars + incorrect_chars + extra_chars
-    acc = round((correct_chars / total_typed_chars * 100) if total_typed_chars > 0 else 100, 1)
-    # if no chars typed, acc 100
-    if total_typed_chars == 0:
-        acc = 100.0
-        wpm = 0
-        raw = 0
-    # chars string like "412 / 438"
-    chars_str = f"{correct_chars + correct_spaces}/{raw_chars}"
-    return {
-        "wpm": wpm,
-        "raw": raw,
-        "acc": acc,
-        "correct_chars": correct_chars,
-        "incorrect_chars": incorrect_chars,
-        "extra_chars": extra_chars,
-        "missed_chars": missed_chars,
-        "correct_spaces": correct_spaces,
-        "total_spaces": total_spaces,
-        "chars_str": chars_str,
-        "raw_chars": raw_chars,
-    }
+def _safe_addstr(stdscr: curses.window, y: int, x: int, text: str, attr: int) -> None:
+    """Write text to curses window, degrading gracefully on bounds or encoding errors."""
+    if y < 0 or x < 0:
+        return
+    try:
+        stdscr.addstr(y, x, text, attr)
+    except UnicodeEncodeError:
+        try:
+            stdscr.addstr(y, x, text.encode("ascii", "replace").decode("ascii"), attr)
+        except curses.error:
+            pass
+    except curses.error:
+        pass
 
 
-def _build_lines(words: List[str], available_w: int) -> List[List[int]]:
-    """pack words into lines respecting width (including single space)"""
-    lines: List[List[int]] = []
-    cur: List[int] = []
-    cur_len = 0
-    for idx, w in enumerate(words):
-        need = len(w) + (1 if cur else 0)
-        if cur and cur_len + need > available_w:
-            lines.append(cur)
-            cur = [idx]
-            cur_len = len(w)
-        else:
-            cur.append(idx)
-            cur_len += need
-    if cur:
-        lines.append(cur)
-    return lines
-
-
-def _draw_header(stdscr, w: int, h: int, mode_idx: int, time_left: int, live_wpm: int, live_acc: float, muted: bool, started: bool, finished: bool):
-    """top area: logo + mode selector + live stats"""
-    # logo centered
+def _draw_header(
+    stdscr: curses.window,
+    w: int,
+    mode_idx: int,
+    muted: bool,
+) -> None:
+    """Render minimalist top brand, mode pills, and sound status."""
     logo = "taptype"
-    try:
-        stdscr.addstr(1, max(0, (w - len(logo)) // 2), logo, attr_sub_dim() | curses.A_BOLD)
-    except curses.error:
-        pass
+    _safe_addstr(
+        stdscr, 1, max(0, (w - len(logo)) // 2), logo, attr_sub_dim() | curses.A_BOLD
+    )
 
-    # mode selector line at y=3
     y = 3
-    # build mode string: "  30s   50s  •  english  •  ♪ on "
-    # highlight selected
-    x_start = max(2, (w - 36) // 2)
-    try:
-        # modes
-        for i, label in enumerate(MODE_LABELS):
-            attr = attr_accent() if i == mode_idx else attr_sub()
-            if i == mode_idx:
-                # add brackets style
-                txt = f" {label} "
-                # draw with reverse for selected
-                stdscr.addstr(y, x_start, txt, attr_caret())
-            else:
-                txt = f" {label} "
-                stdscr.addstr(y, x_start, txt, attr)
-            x_start += len(label) + 3
-        # separator
-        stdscr.addstr(y, x_start, " • ", attr_sub_dim())
-        x_start += 3
-        stdscr.addstr(y, x_start, "english", attr_sub())
-        x_start += 8
-        stdscr.addstr(y, x_start, " • ", attr_sub_dim())
-        x_start += 3
-        snd = "♪ off" if muted else "♪ on"
-        stdscr.addstr(y, x_start, snd, attr_sub_dim())
-        # hint for toggle
-        # live stats on right side if started
-        if started and not finished:
-            stats = f"{time_left}s  •  {live_wpm} wpm  •  {live_acc:.0f}%"
-            # place at same y but right aligned if space
-            rx = w - len(stats) - 4
-            if rx > x_start + 6:
-                stdscr.addstr(y, rx, stats, attr_accent() if time_left < 6 else attr_sub())
-    except curses.error:
-        pass
+    snd = "♪ off" if muted else "♪ on"
+    # Total width: " 30s " (5) + " " (1) + " 50s " (5) + "  •  " (5) + "english" (7) + "  •  " (5) + snd (4-5)
+    bar_w = sum(len(lbl) + 2 for lbl in MODE_LABELS) + (len(MODE_LABELS) - 1) + 5 + 7 + 5 + len(snd)
+    x = max(2, (w - bar_w) // 2)
 
-    # thin line under header
-    try:
-        line = "─" * min(w - 8, 60)
-        stdscr.addstr(y + 1, (w - len(line)) // 2, line, attr_sub_dim())
-    except curses.error:
-        pass
+    for i, label in enumerate(MODE_LABELS):
+        txt = f" {label} "
+        attr = attr_caret() if i == mode_idx else attr_sub()
+        _safe_addstr(stdscr, y, x, txt, attr)
+        x += len(txt)
+        if i < len(MODE_LABELS) - 1:
+            x += 1
+
+    _safe_addstr(stdscr, y, x, "  •  ", attr_sub_dim())
+    x += 5
+    _safe_addstr(stdscr, y, x, "english", attr_sub())
+    x += 7
+    _safe_addstr(stdscr, y, x, "  •  ", attr_sub_dim())
+    x += 5
+    _safe_addstr(stdscr, y, x, snd, attr_sub() if not muted else attr_sub_dim())
+
+    line = "─" * max(0, min(w - 8, 56))
+    _safe_addstr(
+        stdscr, y + 1, max(0, (w - len(line)) // 2), line, attr_sub_dim() | curses.A_DIM
+    )
 
 
-def _draw_footer(stdscr, w: int, h: int, mode_idx: int, finished: bool):
+def _draw_footer(stdscr: curses.window, w: int, h: int) -> None:
+    """Render minimal keyboard shortcut hints along the bottom of the screen."""
     y = h - 3
     if y < 6:
         return
-    if finished:
-        hints = [
-            ("tab", "restart"),
-            ("enter", "restart"),
-            ("1/2", "mode"),
-            ("Q", "quit"),
-        ]
-    else:
-        hints = [
-            ("tab + enter", "restart"),
-            ("ctrl + backspace", "clear word"),
-            ("1", "30s"),
-            ("2", "50s"),
-            ("m", "sound"),
-            ("esc", "reset"),
-            ("Q", "quit"),
-        ]
-    # center
-    txt = "  ".join(f"{k} — {v}" for k, v in hints)
-    # truncate if too long
+    txt = "tab  restart   •   1 / 2  mode   •   M  sound   •   Q  quit"
     if len(txt) > w - 4:
-        txt = "tab·enter restart • esc reset • Q quit"
-    try:
-        stdscr.addstr(y, max(0, (w - len(txt)) // 2), txt, attr_sub_dim())
-    except curses.error:
-        pass
-    # bottom brand dim
-    try:
-        br = "minimal • lowercase only • terminal • taptype"
-        if len(br) < w - 4 and y + 1 < h - 1:
-            stdscr.addstr(y + 1, max(0, (w - len(br)) // 2), br, attr_sub_dim() | curses.A_DIM)
-    except curses.error:
-        pass
+        txt = "tab restart • 1/2 mode • M sound • Q quit"
+    _safe_addstr(stdscr, y, max(0, (w - len(txt)) // 2), txt, attr_sub_dim())
 
 
-def _draw_words(stdscr, words: List[str], inputs: List[str], cur_word: int, h: int, w: int, blink_on: bool, started: bool):
-    available_w = min(78, max(28, w - 8))
-    # clamp to even
-    if available_w > w - 4:
-        available_w = w - 4
+def _draw_words(
+    stdscr: curses.window,
+    session: TypingSession,
+    lines: List[List[int]],
+    h: int,
+    w: int,
+    available_w: int,
+    time_left: int,
+    live_wpm: int,
+    live_acc: float,
+) -> None:
+    """Render live timer/metrics above a spacious 3-line word block with steady caret."""
     start_x = (w - available_w) // 2
-    # build lines
-    lines = _build_lines(words, available_w)
-    # find line index of current word
+
     cur_line_idx = 0
     for li, line in enumerate(lines):
-        if cur_word in line:
+        if session.cur_word in line:
             cur_line_idx = li
             break
-    # decide top line to show — keep current line roughly in middle (line 1 of 3)
+
     visible_lines = 3
     top = max(0, cur_line_idx - 1)
-    # if near end, show last lines
     if top + visible_lines > len(lines):
         top = max(0, len(lines) - visible_lines)
-    # center vertically: words area at h//2 -1
-    base_y = h // 2 - 1
-    if h < 20:
-        base_y = 7
-    # if finished or small, adjust
-    # draw up to visible_lines
-    caret_y = None
-    caret_x = None
+
+    # Balanced vertical line spacing when terminal height permits
+    line_step = 2 if h >= 20 else 1
+    block_h = 1 + (visible_lines - 1) * line_step
+    base_y = max(7, (h - block_h) // 2)
+
+    timer_y = base_y - 2
+    if timer_y >= 5:
+        if session.started:
+            timer_str = f"{time_left}"
+            timer_attr = attr_error() if time_left <= 5 else attr_accent()
+            _safe_addstr(stdscr, timer_y, start_x, timer_str, timer_attr)
+            meta = f"{live_wpm} wpm  •  {live_acc:.0f}%"
+            meta_x = start_x + available_w - len(meta)
+            if meta_x > start_x + len(timer_str) + 2:
+                _safe_addstr(stdscr, timer_y, meta_x, meta, attr_sub())
+        else:
+            timer_str = f"{session.duration}"
+            _safe_addstr(
+                stdscr, timer_y, start_x, timer_str, attr_accent() | curses.A_DIM
+            )
+            hint = "type to start"
+            hint_x = start_x + available_w - len(hint)
+            if hint_x > start_x + len(timer_str) + 2:
+                _safe_addstr(
+                    stdscr, timer_y, hint_x, hint, attr_sub_dim() | curses.A_DIM
+                )
 
     for offset in range(visible_lines):
         li = top + offset
         if li >= len(lines):
             break
-        line = lines[li]
-        y = base_y + offset
+        y = base_y + offset * line_step
         if y >= h - 4 or y < 5:
             continue
+
+        line = lines[li]
         x = start_x
         for idx_pos, word_idx in enumerate(line):
-            word = words[word_idx]
-            typed = inputs[word_idx] if word_idx < len(inputs) else ""
-            is_current = (word_idx == cur_word)
-            is_past = (word_idx < cur_word)
-            # draw word characters
+            word = session.words[word_idx]
+            typed = session.inputs[word_idx] if word_idx < len(session.inputs) else ""
+            is_current = word_idx == session.cur_word
+            is_past = word_idx < session.cur_word
+
             for j, ch in enumerate(word):
-                attr = attr_sub()  # default untyped
-                if is_past:
-                    if j < len(typed):
-                        if typed[j] == ch:
-                            attr = attr_main()
-                        else:
-                            attr = attr_error()
-                    else:
-                        # missed char
-                        attr = attr_error_dim()
-                elif is_current:
-                    if j < len(typed):
-                        if typed[j] == ch:
-                            attr = attr_main()
-                        else:
-                            attr = attr_error()
-                    else:
-                        attr = attr_sub()
+                if is_current and j == len(typed):
+                    attr = attr_caret_line()
+                elif j < len(typed) and (is_past or is_current):
+                    attr = attr_main() if typed[j] == ch else attr_error()
+                elif is_past:
+                    attr = attr_error_dim()
                 else:
                     attr = attr_sub()
-                # caret handling: if this is the caret position (current word, j == len(typed) and blink)
-                is_caret_pos = is_current and j == len(typed) and len(typed) <= len(word)
-                # we need to know caret coords
-                if is_caret_pos:
-                    caret_y = y
-                    caret_x = x
-                    if blink_on:
-                        # underline caret
-                        try:
-                            stdscr.addstr(y, x, ch, attr_caret_line())
-                        except curses.error:
-                            pass
-                        x += 1
-                        continue
-                # extra: if past word incorrect, underline? we already colored
-                try:
-                    # dim past incorrect extra? not needed
-                    stdscr.addstr(y, x, ch, attr)
-                except curses.error:
-                    pass
+
+                _safe_addstr(stdscr, y, x, ch, attr)
                 x += 1
-            # extra chars beyond word length
+
             if len(typed) > len(word):
-                for k in range(len(word), len(typed)):
-                    ch = typed[k]
-                    # extra chars always error
-                    attr = attr_error_dim() if not is_current else attr_error()
-                    # caret after extra?
-                    # caret position when extra: caret is after last typed char, not inside word
-                    try:
-                        stdscr.addstr(y, x, ch, attr)
-                    except curses.error:
-                        pass
+                extra_attr = attr_error() if is_current else attr_error_dim()
+                for ch in typed[len(word) :]:
+                    _safe_addstr(stdscr, y, x, ch, extra_attr)
                     x += 1
-                # caret after extra chars if current
-                if is_current and len(typed) > len(word):
-                    caret_y = y
-                    caret_x = x
-                    if blink_on:
-                        try:
-                            stdscr.addstr(y, x, " ", attr_caret())
-                        except curses.error:
-                            pass
-                    # no x increment needed for caret space? keep for next
-            else:
-                # if current word and caret at end of word (after last char but before space)
-                if is_current and len(typed) == len(word):
-                    # caret at space position before next word
-                    caret_y = y
-                    caret_x = x
-                    if blink_on:
-                        try:
-                            stdscr.addstr(y, x, " ", attr_caret())
-                        except curses.error:
-                            pass
-                elif is_current and len(typed) < len(word) and len(typed) == 0 and False:
-                    # handled above
-                    pass
+                if is_current:
+                    _safe_addstr(stdscr, y, x, " ", attr_caret())
+            elif is_current and len(typed) == len(word):
+                _safe_addstr(stdscr, y, x, " ", attr_caret())
 
-            # space between words
             if idx_pos != len(line) - 1:
-                # space char; for past incorrect word, space is not special, just dim
-                # but if past word was incorrect, we could mark space as error underline — skip for minimal
-                try:
-                    stdscr.addstr(y, x, " ", attr_sub_dim())
-                except curses.error:
-                    pass
-                # if caret is at space? Actually caret only within word or at end, not on space (space jumps)
-                # but if cur_word is this word and typed length equals word length and we are about to space, caret was set above
+                _safe_addstr(stdscr, y, x, " ", attr_sub_dim())
                 x += 1
-            else:
-                # end of line
-                pass
-
-        # if line is empty? nothing
-
-    # fallback caret if not set (e.g., cur_word at line break)
-    if caret_y is None or caret_x is None:
-        # compute approximate
-        pass
-    else:
-        # ensure caret visible even when blink off: show dim?
-        if not blink_on and caret_y is not None:
-            # show faint caret as underline dim
-            try:
-                # don't overwrite if we already drew caret with blink_on; just draw faint
-                # we already handled blink_on case, so off case we draw subtle
-                stdscr.addstr(caret_y, caret_x, " ", attr_sub_dim() | curses.A_UNDERLINE)
-            except curses.error:
-                pass
-
-    # if not started, show idle hint centered above words
-    if not started and h > 10:
-        hint = "type to start •  focus  •  breathe"
-        # only if enough space
-        try:
-            stdscr.addstr(base_y - 2, max(0, (w - len(hint)) // 2), hint, attr_sub_dim() | curses.A_DIM)
-        except curses.error:
-            pass
 
 
-def _draw_graph(stdscr, y0: int, x0: int, wpm_history: List[int], raw_history: List[int], width: int, height: int):
-    """high-quality wpm graph using block characters ▁▂▃▄▅▆▇█, with raw faint"""
-    if not wpm_history:
+def _draw_graph(
+    stdscr: curses.window,
+    y0: int,
+    x0: int,
+    wpm_history: Sequence[int],
+    raw_history: Sequence[int],
+    width: int,
+    height: int,
+) -> None:
+    """Render a block-character WPM history chart with raw WPM overlay."""
+    if not wpm_history or width <= 0 or height <= 0:
         return
-    # normalize
-    max_wpm = max(max(wpm_history) if wpm_history else 0, max(raw_history) if raw_history else 0, 20)
-    # add headroom 10%
-    max_wpm = int(max_wpm * 1.1) + 5
-    if max_wpm < 10:
-        max_wpm = 30
-    # width is number of points to show (maybe history length)
-    # we will stretch history to width if needed
+
+    peak = max(
+        max(wpm_history),
+        max(raw_history) if raw_history else 0,
+        20,
+    )
+    max_wpm = max(30, int(peak * 1.1) + 5)
     n = len(wpm_history)
-    # step
-    # draw axes
-    blocks = [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"]
-    # for each column x, map to history index
-    # if history shorter than width, replicate
-    # if longer, sample
+    blocks = (" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█")
+
     for col in range(width):
-        # index in history
         if n <= width:
-            # center? use direct
-            if col < n:
-                idx = col
-            else:
+            if col >= n:
                 continue
+            idx = col
         else:
-            # sample down: map col to history segment
-            idx = int(col / width * n)
-            if idx >= n:
-                idx = n - 1
-        wpm = wpm_history[idx] if idx < len(wpm_history) else 0
+            idx = min(n - 1, int(col / width * n))
+
+        wpm = wpm_history[idx]
         raw = raw_history[idx] if idx < len(raw_history) else 0
-        # heights 0..height-1
-        h_wpm = int(wpm / max_wpm * (height - 1) * 8)  # 8 levels per row via blocks?
-        # simpler: integer rows
-        h_int = int(wpm / max_wpm * height)
-        if h_int > height:
-            h_int = height
-        if h_int < 0:
-            h_int = 0
-        # raw height
-        h_raw = int(raw / max_wpm * height)
+        h_int = max(0, min(height, int(wpm / max_wpm * height)))
+        h_raw = max(0, min(height, int(raw / max_wpm * height)))
 
         for row in range(height):
             y = y0 + height - 1 - row
             x = x0 + col
-            if y < 0 or x < 0:
-                continue
-            try:
-                if row < h_int:
-                    # filled
-                    # use full block for lower rows, variant for top?
-                    # for polished, use █ for filled, and for topmost partial use block variants
-                    # compute remainder for top row
-                    if row == h_int - 1 and height > 1:
-                        # use block level remainder
-                        rem = (wpm / max_wpm * height) - (h_int - 1) - 0.001
-                        # map 0-1 to block index
-                        b_idx = int(rem * (len(blocks) - 1))
-                        b_idx = max(1, min(b_idx, len(blocks) - 1))
-                        ch = blocks[b_idx] if rem < 0.95 else "█"
-                        stdscr.addstr(y, x, ch, attr_accent())
-                    else:
-                        stdscr.addstr(y, x, "█", attr_accent())
-                elif row < h_raw:
-                    # raw faint (dim)
-                    stdscr.addstr(y, x, "░", attr_sub_dim())
+            if row < h_int:
+                if row == h_int - 1 and height > 1:
+                    rem = (wpm / max_wpm * height) - (h_int - 1) - 0.001
+                    b_idx = max(1, min(int(rem * (len(blocks) - 1)), len(blocks) - 1))
+                    ch = blocks[b_idx] if rem < 0.95 else "█"
+                    _safe_addstr(stdscr, y, x, ch, attr_accent())
                 else:
-                    stdscr.addstr(y, x, " ", attr_sub_dim())
-            except curses.error:
-                pass
-    # y labels
-    try:
-        # max at top left
-        stdscr.addstr(y0, max(0, x0 - 5), f"{max_wpm:3d}", attr_sub_dim() | curses.A_DIM)
-        mid = max_wpm // 2
-        stdscr.addstr(y0 + height // 2, max(0, x0 - 5), f"{mid:3d}", attr_sub_dim() | curses.A_DIM)
-        stdscr.addstr(y0 + height - 1, max(0, x0 - 5), f"{0:3d}", attr_sub_dim() | curses.A_DIM)
-        # x labels
-        stdscr.addstr(y0 + height, x0, "0s", attr_sub_dim() | curses.A_DIM)
-        end_label = f"{len(wpm_history)}s"
-        stdscr.addstr(y0 + height, x0 + width - len(end_label), end_label, attr_sub_dim() | curses.A_DIM)
-        # title
-        stdscr.addstr(y0 - 1, x0, "wpm history", attr_sub_dim() | curses.A_DIM)
-    except curses.error:
-        pass
+                    _safe_addstr(stdscr, y, x, "█", attr_accent())
+            elif row < h_raw:
+                _safe_addstr(stdscr, y, x, "░", attr_sub_dim())
+            else:
+                _safe_addstr(stdscr, y, x, " ", attr_sub_dim())
+
+    dim_sub = attr_sub_dim() | curses.A_DIM
+    _safe_addstr(stdscr, y0, max(0, x0 - 5), f"{max_wpm:3d}", dim_sub)
+    _safe_addstr(stdscr, y0 + height // 2, max(0, x0 - 5), f"{max_wpm // 2:3d}", dim_sub)
+    _safe_addstr(stdscr, y0 + height - 1, max(0, x0 - 5), f"{0:3d}", dim_sub)
+    _safe_addstr(stdscr, y0 + height, x0, "0s", dim_sub)
+    end_label = f"{n}s"
+    _safe_addstr(stdscr, y0 + height, x0 + width - len(end_label), end_label, dim_sub)
+    _safe_addstr(stdscr, y0 - 1, x0, "wpm history", dim_sub)
 
 
-def _draw_result(stdscr, h: int, w: int, stats: dict, wpm_history: List[int], raw_history: List[int], duration: int):
-    # clear central area
-    # result layout centered
-    # Title
-    y = h // 2 - 10
-    if y < 4:
-        y = 4
-    try:
-        stdscr.addstr(y, (w - 9) // 2, " finished", attr_sub_dim() | curses.A_DIM)
+def _draw_result(
+    stdscr: curses.window,
+    h: int,
+    w: int,
+    stats: FinalStats,
+    wpm_history: Sequence[int],
+    raw_history: Sequence[int],
+    duration: int,
+) -> None:
+    """Render the Monkeytype-style end-of-test summary and WPM graph."""
+    y = max(6, h // 2 - 9)
+
+    wpm_val = f"{stats.wpm}"
+    acc_val = f"{stats.acc:.1f}%"
+    hero_w = len("wpm ") + len(wpm_val) + 6 + len("acc ") + len(acc_val)
+    hx = max(2, (w - hero_w) // 2)
+    _safe_addstr(stdscr, y, hx, "wpm ", attr_sub())
+    _safe_addstr(stdscr, y, hx + 4, wpm_val, attr_accent())
+    ax = hx + 4 + len(wpm_val) + 6
+    _safe_addstr(stdscr, y, ax, "acc ", attr_sub())
+    _safe_addstr(stdscr, y, ax + 4, acc_val, attr_accent())
+    y += 2
+
+    breakdown = (
+        f" ({stats.correct_chars}/{stats.incorrect_chars}/"
+        f"{stats.extra_chars}/{stats.missed_chars})"
+        if w > 74
+        else ""
+    )
+    meta_parts = [
+        ("raw ", attr_sub_dim()),
+        (f"{stats.raw}", attr_main()),
+        ("   •   chars ", attr_sub_dim()),
+        (f"{stats.chars_str}", attr_main()),
+        (breakdown, attr_sub_dim() | curses.A_DIM),
+        ("   •   time ", attr_sub_dim()),
+        (f"{duration}s", attr_main()),
+        ("   •   mode ", attr_sub_dim()),
+        (f"english {duration}s", attr_sub()),
+    ]
+    meta_len = sum(len(text) for text, _ in meta_parts)
+    if meta_len > w - 4:
+        meta_parts = [
+            ("raw ", attr_sub_dim()),
+            (f"{stats.raw}", attr_main()),
+            ("  •  chars ", attr_sub_dim()),
+            (f"{stats.chars_str}", attr_main()),
+            ("  •  time ", attr_sub_dim()),
+            (f"{duration}s", attr_main()),
+        ]
+        meta_len = sum(len(text) for text, _ in meta_parts)
+
+    mx = max(2, (w - meta_len) // 2)
+    for text, attr in meta_parts:
+        if text:
+            _safe_addstr(stdscr, y, mx, text, attr)
+            mx += len(text)
+    y += 2
+
+    graph_w = min(GRAPH_W, w - 12)
+    gx = max(0, (w - graph_w) // 2)
+    gy = y + 1
+    if gy + GRAPH_H + 3 < h - 3:
+        _draw_graph(stdscr, gy, gx, wpm_history, raw_history, graph_w, GRAPH_H)
+        y = gy + GRAPH_H + 2
+    else:
         y += 1
-        # big wpm
-        wpm_str = f"{stats['wpm']}"
-        # center big
-        txt = f"wpm  {wpm_str}"
-        # make wpm large bold
-        stdscr.addstr(y, (w - len(txt)) // 2 - 2, "wpm", attr_sub())
-        stdscr.addstr(y, (w - len(txt)) // 2 + 4, wpm_str, attr_main_bold() | curses.A_BOLD)
-        # raw smaller next to it
-        raw_txt = f"  raw {stats['raw']}"
-        stdscr.addstr(y, (w - len(txt)) // 2 + 4 + len(wpm_str) + 2, raw_txt, attr_sub_dim())
-        y += 2
 
-        # second row: acc, chars, time
-        acc = stats['acc']
-        # acc color: green if >90 else yellow else red? use accent
-        acc_attr = attr_success() if acc >= 96 else attr_accent() if acc >= 90 else attr_error()
-        # layout: acc   correct/incorrect/extra/missed   time
-        # we'll make 3 columns centered
-        col1 = f"acc {acc:.1f}%"
-        col2 = f"chars {stats['chars_str']}"
-        # breakdown
-        breakdown = f"({stats['correct_chars']}/{stats['incorrect_chars']}/{stats['extra_chars']}/{stats['missed_chars']})"
-        # correct/incorrect/extra/missed
-        col3 = f"time {duration}s"
-        # center them
-        total_len = len(col1) + 4 + len(col2) + 2 + len(col3)
-        cx = (w - total_len) // 2
-        if cx < 2:
-            cx = 2
-        stdscr.addstr(y, cx, "acc", attr_sub())
-        stdscr.addstr(y, cx + 4, f"{acc:.1f}%", acc_attr)
-        cx += len(col1) + 4
-        stdscr.addstr(y, cx, col2, attr_sub())
-        # breakdown small
-        if w > 70:
-            stdscr.addstr(y, cx + len(col2) + 1, breakdown, attr_sub_dim() | curses.A_DIM)
-        cx += len(col2) + len(breakdown) + 3 if w > 70 else len(col2) + 4
-        stdscr.addstr(y, cx, col3, attr_sub_dim())
-        y += 2
+    hint = "tab / enter  restart   •   1 / 2  mode   •   Q  quit"
+    if len(hint) > w - 4:
+        hint = "tab/enter restart • Q quit"
+    _safe_addstr(
+        stdscr, y + 1, max(0, (w - len(hint)) // 2), hint, attr_sub_dim()
+    )
+    pool_hint = f"{len(WORDS)} words pool"
+    if y + 3 < h - 3:
+        _safe_addstr(
+            stdscr,
+            y + 3,
+            max(0, (w - len(pool_hint)) // 2),
+            pool_hint,
+            attr_sub_dim() | curses.A_DIM,
+        )
 
-        # graph
-        graph_w = min(GRAPH_W, w - 12)
-        graph_h = GRAPH_H
-        gx = (w - graph_w) // 2
-        gy = y + 1
-        if gy + graph_h + 2 < h - 3:
-            _draw_graph(stdscr, gy, gx, wpm_history, raw_history, graph_w, graph_h)
-            y = gy + graph_h + 2
-        else:
-            y += 1
 
-        # hint
-        hint = "press  tab / enter  to restart  •  1/2 to change mode  •  q to quit"
-        if len(hint) > w - 4:
-            hint = "tab/enter restart • q quit"
-        stdscr.addstr(y + 1, (w - len(hint)) // 2, hint, attr_accent() | curses.A_DIM)
-        # extra small: mode
-        mode_hint = f"mode: {duration}s  •  english  •  {len(WORDS)} words pool"
-        stdscr.addstr(y + 3, (w - len(mode_hint)) // 2, mode_hint, attr_sub_dim() | curses.A_DIM)
-
+def _draw_too_small(stdscr: curses.window, h: int, w: int) -> None:
+    """Display a resize prompt when the terminal is below minimum dimensions."""
+    stdscr.erase()
+    msg = f"terminal too small — resize to at least {MIN_TERM_W}x{MIN_TERM_H}"
+    _safe_addstr(stdscr, h // 2, max(0, (w - len(msg)) // 2), msg, attr_error())
+    _safe_addstr(
+        stdscr, h // 2 + 1, max(0, (w - 15) // 2), "press Q to quit", attr_sub_dim()
+    )
+    try:
+        stdscr.refresh()
     except curses.error:
         pass
 
 
-def _inner(stdscr):
-    curses.curs_set(0)
+def _available_width(w: int) -> int:
+    available_w = min(76, max(28, w - 10))
+    return min(available_w, max(1, w - 4))
+
+
+def _run_tui(stdscr: curses.window) -> None:
+    """Initialize curses/audio and run the main event loop."""
+    if hasattr(curses, "set_escdelay"):
+        curses.set_escdelay(25)
+    try:
+        curses.curs_set(0)
+    except curses.error:
+        pass
     stdscr.nodelay(False)
-    # use timeout for blink + timer
-    stdscr.timeout(30)
+    stdscr.timeout(-1)
     stdscr.keypad(True)
-    # allow colors
     init_colors()
-    # ensure sound pre-generated
+
+    try:
+        stdscr.bkgd(" ", attr_sub() | curses.A_NORMAL)
+    except curses.error:
+        pass
+
     try:
         sound.ensure_sound()
     except Exception:
         pass
 
-    # state
-    mode_idx = 0  # 0 -> 30s, 1 ->50s
-    duration = MODES[mode_idx]
-    words = generate_sequence(MAX_WORDS)
-    inputs: List[str] = [""] * len(words)
-    cur_word = 0
+    try:
+        _event_loop(stdscr)
+    finally:
+        sound.shutdown()
 
-    started = False
-    start_time = 0.0
-    elapsed = 0.0
-    remaining = duration
-    finished = False
 
-    total_keystrokes = 0
-    correct_keystrokes = 0
-
-    wpm_history: List[int] = []
-    raw_history: List[int] = []
-    last_second = -1
-
+def _event_loop(stdscr: curses.window) -> None:
+    """Main curses render and input loop."""
+    session = TypingSession()
     muted = False
-    # sync with sound module
     sound.set_mute(muted)
 
-    last_blink = time.time()
-    blink_on = True
+    needs_redraw = True
+    current_timeout = -1
 
-    # for tab+enter detection (monkeytype uses tab then enter quickly)
-    last_tab_time = 0
+    cached_lines_key: Tuple[int, int] = (-1, -1)
+    cached_lines: List[List[int]] = []
 
-    # initial draw
-    # helper to reset
-    def reset(new_mode_idx=None):
-        nonlocal mode_idx, duration, words, inputs, cur_word, started, start_time, elapsed, remaining, finished, total_keystrokes, correct_keystrokes, wpm_history, raw_history, last_second, muted
-        if new_mode_idx is not None:
-            mode_idx = new_mode_idx
-            duration = MODES[mode_idx]
-        words = generate_sequence(MAX_WORDS)
-        inputs = [""] * len(words)
-        cur_word = 0
-        started = False
-        start_time = 0.0
-        elapsed = 0.0
-        remaining = duration
-        finished = False
-        total_keystrokes = 0
-        correct_keystrokes = 0
-        wpm_history = []
-        raw_history = []
-        last_second = -1
-
-    # track previous terminal size to handle resize
     while True:
-        now = time.time()
-        # blink toggle
-        if now - last_blink > BLINK_INTERVAL:
-            blink_on = not blink_on
-            last_blink = now
+        now = time.monotonic()
+        if session.tick(now):
+            needs_redraw = True
 
-        # update timer if started and not finished
-        if started and not finished:
-            elapsed = now - start_time
-            remaining = duration - elapsed
-            if remaining <= 0:
-                remaining = 0
-                finished = True
-                elapsed = duration
-                # finalize stats for graph final point
-                # ensure last second recorded
-            # record per second history
-            sec = int(elapsed)
-            if sec != last_second and sec >= 0 and sec < duration + 1:
-                last_second = sec
-                mins = max(elapsed, 0.5) / 60.0
-                # visible correct includes current
-                correct_vis = _visible_correct_chars(words, inputs, cur_word)
-                wpm_now = int((correct_vis) / 5 / mins) if mins > 0 else 0
-                raw_now = int((total_keystrokes) / 5 / mins) if mins > 0 else 0
-                # clamp
-                wpm_history.append(max(0, wpm_now))
-                raw_history.append(max(0, raw_now))
-
-        else:
-            # not started, remaining is full
-            remaining = duration
-
-        # live wpm/acc for header
-        if started and not finished:
-            mins = max(elapsed, 0.2) / 60.0
-            correct_vis = _visible_correct_chars(words, inputs, cur_word)
-            live_wpm = int(correct_vis / 5 / mins) if mins > 0 else 0
-            live_acc = (correct_keystrokes / total_keystrokes * 100) if total_keystrokes > 0 else 100.0
-            # clamp
-            if live_acc > 100:
-                live_acc = 100
-        else:
-            live_wpm = 0
-            live_acc = 100.0
+        desired_timeout = 100 if (session.started and not session.finished) else -1
+        if desired_timeout != current_timeout:
+            stdscr.timeout(desired_timeout)
+            current_timeout = desired_timeout
 
         h, w = stdscr.getmaxyx()
 
-        # handle tiny terminal
-        if h < 16 or w < 50:
+        if h < MIN_TERM_H or w < MIN_TERM_W:
+            if needs_redraw:
+                _draw_too_small(stdscr, h, w)
+                needs_redraw = False
+            key = stdscr.getch()
+            if key in (3, ord("Q")):
+                break
+            if key == curses.KEY_RESIZE:
+                if hasattr(curses, "update_lines_cols"):
+                    curses.update_lines_cols()
+                needs_redraw = True
+            continue
+
+        if needs_redraw:
             stdscr.erase()
-            msg = "terminal too small — resize to at least 50x16"
+            live_wpm, live_acc = session.live_metrics()
+            time_left = int(math.ceil(session.remaining)) if session.remaining > 0 else 0
+            _draw_header(stdscr, w, session.mode_idx, muted)
+
+            if not session.finished:
+                avail_w = _available_width(w)
+                cache_key = (session.words_version, avail_w)
+                if cache_key != cached_lines_key:
+                    cached_lines = build_lines(session.words, avail_w)
+                    cached_lines_key = cache_key
+                _draw_words(
+                    stdscr,
+                    session,
+                    cached_lines,
+                    h,
+                    w,
+                    avail_w,
+                    time_left,
+                    live_wpm,
+                    live_acc,
+                )
+            else:
+                stats = session.final_stats()
+                _draw_result(
+                    stdscr,
+                    h,
+                    w,
+                    stats,
+                    session.wpm_history,
+                    session.raw_history,
+                    session.duration,
+                )
+
+            _draw_footer(stdscr, w, h)
             try:
-                stdscr.addstr(h // 2, max(0, (w - len(msg)) // 2), msg, attr_error())
-                stdscr.addstr(h // 2 + 1, max(0, (w - 18) // 2), "press Q to quit", attr_sub_dim())
                 stdscr.refresh()
             except curses.error:
                 pass
-            # still handle input to quit
-            key = stdscr.getch()
-            if key in (ord('Q'), 27):
-                if key == ord('Q'):
-                    break
-            continue
+            needs_redraw = False
 
-        # DRAW
-        stdscr.erase()
-        # optional: set bg via bkgd
-        try:
-            stdscr.bkgd(' ', attr_sub() | curses.A_NORMAL)
-        except curses.error:
-            pass
-
-        _draw_header(stdscr, w, h, mode_idx, int(math.ceil(remaining)) if remaining > 0 else 0, live_wpm, live_acc, muted, started, finished)
-
-        if not finished:
-            _draw_words(stdscr, words, inputs, cur_word, h, w, blink_on, started)
-        else:
-            # compute final stats
-            stats = _compute_final_stats(words, inputs, cur_word, duration, elapsed)
-            _draw_result(stdscr, h, w, stats, wpm_history, raw_history, duration)
-
-        _draw_footer(stdscr, w, h, mode_idx, finished)
-
-        # refresh
-        try:
-            stdscr.refresh()
-        except curses.error:
-            pass
-
-        # INPUT
         key = stdscr.getch()
         if key == -1:
-            # no input, loop for timer/blink
             continue
 
-        # handle resize
         if key == curses.KEY_RESIZE:
-            curses.update_lines_cols()
+            if hasattr(curses, "update_lines_cols"):
+                curses.update_lines_cols()
+            try:
+                stdscr.bkgd(" ", attr_sub() | curses.A_NORMAL)
+            except curses.error:
+                pass
+            needs_redraw = True
             continue
 
-        # quit: ctrl+c always, Q (shift+q) anywhere — q lowercase is always typed input, no conflict
-        if key == 3:  # ctrl+c
+        if key in (3, ord("Q")):
             break
-        if key == ord('Q'):
-            break
 
-        if finished:
-            if key == ord('Q'):
-                break
-            if key in (10, 13, curses.KEY_ENTER, 9, ord('r'), ord('R')):
-                # tab, enter, r => restart same mode
-                reset()
-                continue
-            if key == ord('1'):
-                reset(new_mode_idx=0)
-                continue
-            if key == ord('2'):
-                reset(new_mode_idx=1)
-                continue
-            if key == 27:  # esc
-                reset()
-                continue
-            if key in (ord('m'), ord('M')):
-                muted = not muted
-                sound.set_mute(muted)
-                continue
-            # ignore other keys when finished
-            continue
-
-        # not finished: handle in-test controls
-
-        # mode switch via 1/2 only when not started (idle) — allow anytime but resets
-        if key == ord('1') and not started:
-            reset(new_mode_idx=0)
-            continue
-        if key == ord('2') and not started:
-            reset(new_mode_idx=1)
-            continue
-        # also allow switching mid-typing? we reset
-        if key == ord('1') and started:
-            reset(new_mode_idx=0)
-            continue
-        if key == ord('2') and started:
-            reset(new_mode_idx=1)
-            continue
-
-        # sound toggle
-        if key in (ord('m'), ord('M')):
+        if key == ord("M"):
             muted = not muted
             sound.set_mute(muted)
+            needs_redraw = True
             continue
 
-        # esc => reset (monkeytype esc resets)
-        if key == 27:
-            # esc alone: reset
-            # need to drain potential escape sequence? curses already.
-            reset()
+        if key == ord("1"):
+            session.reset(new_mode_idx=0)
+            needs_redraw = True
+            continue
+        if key == ord("2"):
+            session.reset(new_mode_idx=1)
+            needs_redraw = True
             continue
 
-        # tab => restart (monkeytype tab+enter, we treat tab alone as restart if not typing or as hint)
-        if key == 9:  # tab
-            # mark time for tab+enter, but also immediate restart?
-            # monkeytype requires tab+enter, but we implement tab alone restarts when not typing, and when typing we wait for enter shortly after tab?
-            # simplify: tab restarts
-            last_tab_time = now
-            reset()
+        if session.finished:
+            if key == ord("m"):
+                muted = not muted
+                sound.set_mute(muted)
+                needs_redraw = True
+            elif key in (10, 13, curses.KEY_ENTER, 9, 27, ord("r"), ord("R")):
+                session.reset()
+                needs_redraw = True
             continue
 
-        # ctrl+backspace / ctrl+w => clear current word
-        if key in (23, 8):  # ctrl+w, ctrl+h
-            if not finished and cur_word < len(inputs):
-                inputs[cur_word] = ""
-                # sound?
-                sound.play_click()
+        if key in (9, 27):
+            session.reset()
+            needs_redraw = True
             continue
 
-        # backspace handling (various codes)
-        if key in (curses.KEY_BACKSPACE, 127, 8, 263):
-            if cur_word < len(inputs):
-                cur = inputs[cur_word]
-                if len(cur) > 0:
-                    inputs[cur_word] = cur[:-1]
-                    sound.play_click()
-                else:
-                    # at start of word, monkeytype does NOT go back to previous word (strict)
-                    # do nothing, maybe beep? but we keep strict per spec
-                    pass
-            continue
-
-        # enter => restart (like monkeytype tab+enter) — treat enter as restart when idle or finished, but when typing enter is ignored (no newline)
-        # we already handle finished; when typing, enter should be ignored unless previous was tab quickly
         if key in (10, 13, curses.KEY_ENTER):
-            # if last tab was within 1 sec, treat as restart
-            if now - last_tab_time < 1.0:
-                reset()
-                continue
-            # also if not started, enter restarts? ignore
             continue
 
-        # only handle printable ascii when not finished
-        # space
-        if key == 32:  # space
-            if cur_word >= len(words):
-                continue
-            cur = inputs[cur_word]
-            if cur == "" and not started:
-                # ignore leading space before any typing
-                continue
-            # if not started, start timer on first space? but cur== "" would be ignored, so start only when word non-empty
-            if cur == "":
-                # ignore double space
-                continue
-            if not started:
-                started = True
-                start_time = now
-                elapsed = 0
-                remaining = duration
-                last_second = -1
-                wpm_history = []
-                raw_history = []
-            # count space as keystroke
-            total_keystrokes += 1
-            # decide if space was correct: word correct?
-            # correct_spaces incremented later in stats; for live accuracy, if word correct then space correct
-            if cur == words[cur_word]:
-                correct_keystrokes += 1
-            # move to next word
-            cur_word += 1
-            # ensure buffers
-            if cur_word >= len(words) - REPLENISH_AT:
-                more = generate_sequence(80)
-                words.extend(more)
-                inputs.extend([""] * len(more))
-            # ensure inputs size
-            if cur_word >= len(inputs):
-                inputs.append("")
-            sound.play_click()
-            # if we have consumed all words for time mode? no limit, just continue until timer
+        if key in _CLEAR_WORD_KEYS:
+            sound.play_click(key="ctrl+backspace")
+            if session.clear_word():
+                needs_redraw = True
             continue
 
-        # printable chars: a-z only? But we accept any lowercase a-z, ignore others? spec says only lowercase letters will appear, but user might type wrong case?
-        # we accept 32-126 printable, but filter to allow only? We'll accept a-z and handle others as errors? Simpler accept any single char string
-        # curses returns int; decode
-        if 32 <= key <= 126:
+        if key in _BACKSPACE_KEYS:
+            sound.play_click(key="backspace")
+            if session.backspace():
+                needs_redraw = True
+            continue
+
+        if key == 32:
+            sound.play_click(key=" ")
+            if session.advance_word(now):
+                needs_redraw = True
+            continue
+
+        if 33 <= key <= 126:
             ch = chr(key)
-            # only allow lowercase a-z? But monkeytype lower only, we should ignore uppercase? User spec says only lowercase words appear, but typing uppercase would be considered error? We'll allow any char but convert? No, keep as is; if user types uppercase, it will be error vs lowercase word, which is correct behavior (case sensitive)
-            # filter: if not a-z and not ' etc, still allow? For minimal, only a-z words, but we allow typing any char to show error
-            # Actually we should only accept a-z? But better to accept any printable to show error handling.
-            # We'll accept a-z only? Let's accept a-z and maybe hyphen? but words are only a-z, so other keys would be always error, but we still handle.
-            # We'll handle all printable 97-122 (a-z) plus maybe others? Simpler handle a-z only for typing, ignore other printable like punctuation? But user could mistype punctuation? Since words have no punctuation, pressing punctuation should be error extra? We'll allow.
-            # Let's only handle 33-126 but actually for minimal we restrict to a-z and space/backspace — ignore other punctuation keys? But spec says "sadece kucuk harflerin oldugu" so we should ignore if user presses uppercase or punctuation? No, show as error.
-
-            # If word input already too long ( > word len + 7 ), ignore additional to prevent overflow
-            if cur_word >= len(words):
-                continue
-            cur = inputs[cur_word]
-            word = words[cur_word]
-            # allow up to word len + 7 extra chars max
-            if len(cur) >= len(word) + 8:
-                # ignore, maybe error sound
-                sound.play_error()
-                continue
-            if not started:
-                started = True
-                start_time = now
-                elapsed = 0
-                remaining = duration
-                last_second = -1
-                wpm_history = []
-                raw_history = []
-            # append
-            inputs[cur_word] = cur + ch
-            total_keystrokes += 1
-            # check correctness for accuracy
-            pos = len(cur)  # position before appending
-            expected = word[pos] if pos < len(word) else None
-            if expected is not None and ch == expected:
-                correct_keystrokes += 1
-                sound.play_click()
+            accepted, is_correct = session.type_char(ch, now)
+            if accepted:
+                if is_correct:
+                    sound.play_click(key=ch)
+                else:
+                    sound.play_error(key=ch)
+                needs_redraw = True
             else:
-                # error char or extra
-                sound.play_error()
-            # no next word handling
-            # replenish check not needed here (typed grows)
-            continue
-
-        # ignore other keys
-        # also handle 'r' quick restart when not finished? Make r restart? but qwerty word contains r, so we can't use single r as restart when typing. Only when finished or with ctrl? So ignore.
-
-        # loop
+                sound.play_error(key=ch)
 
 
-def _print_help():
-    help_text = """taptype — terminal monkeytype
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="taptype",
+        description="Minimal, monkeytype-inspired terminal typing test (30s / 50s, lowercase English).",
+        epilog=(
+            "in-app keys: type to start | space next word | backspace delete | "
+            "ctrl+backspace clear word | 1/2 mode | Tab restart | M sound | Q quit"
+        ),
+    )
+    parser.add_argument(
+        "-v",
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
+    )
+    return parser
 
-usage:
-  taptype           start (30s mode)
-  taptype --help    show this help
-  taptype --version show version
-  python -m taptype [--help|--version]
 
-keys inside:
-  type to start • space next word • backspace delete
-  ctrl+backspace clear word • 1 → 30s • 2 → 50s
-  tab/enter restart • esc reset • m sound • Q quit • ctrl+c quit
-  note: q is typed (lowercase), Q (shift+q) quits
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    """CLI entry point for taptype."""
+    args_list = list(sys.argv[1:] if argv is None else argv)
+    if args_list == ["help"]:
+        args_list = ["--help"]
+    elif args_list == ["version"]:
+        args_list = ["--version"]
 
-modes: 30s  50s  •  language: english (lowercase only)
-sound: daktilo click • toggle with m
-docs: cat README.md
-"""
-    sys.stdout.write(help_text)
+    _build_parser().parse_args(args_list)
 
-def main():
-    if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help", "help"):
-        _print_help()
-        return
-    if len(sys.argv) > 1 and sys.argv[1] in ("-v", "--version", "version"):
-        from . import __version__
-        sys.stdout.write(f"taptype {__version__}\n")
-        return
+    os.environ.setdefault("ESCDELAY", "25")
     try:
-        curses.wrapper(_inner)
+        curses.wrapper(_run_tui)
+        return 0
     except KeyboardInterrupt:
-        pass
-    except curses.error as e:
-        # fallback message if terminal issue
-        sys.stderr.write(f"terminal error: {e}\n")
+        return 0
+    except curses.error as exc:
+        sys.stderr.write(f"terminal error: {exc}\n")
         sys.stderr.write("try resizing terminal or running with: python -m taptype\n")
-    except Exception as e:
-        # ensure terminal restored
+        return 1
+    except Exception:
         try:
             curses.endwin()
-        except:
+        except curses.error:
             pass
         raise
+    finally:
+        sound.shutdown()
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -1,4 +1,4 @@
-.PHONY: venv install run clean uninstall
+.PHONY: venv install dev run test lint typecheck check clean uninstall
 
 PY ?= python3
 VENV := venv
@@ -6,26 +6,38 @@ BIN := $(VENV)/bin
 
 venv:
 	$(PY) -m venv $(VENV)
-	$(BIN)/pip install --upgrade pip
-	$(BIN)/pip install -r requirements.txt
-	$(BIN)/pip install -e .
-	@echo "✓ venv hazır — çalıştır: source $(VENV)/bin/activate && taptype"
+	$(BIN)/python -m pip install --upgrade pip
+	$(BIN)/python -m pip install .
+	@echo "✓ venv ready — run: source $(VENV)/bin/activate && python3 main.py"
 
 install: venv
 
+dev: venv
+	$(BIN)/python -m pip install -e ".[dev]"
+
 run:
-	$(BIN)/taptype
+	$(BIN)/python main.py
+
+test:
+	$(BIN)/python -m pytest
+
+lint:
+	$(BIN)/python -m ruff check main.py taptype tests
+
+typecheck:
+	$(BIN)/python -m mypy main.py taptype
+
+check:
+	$(BIN)/python -m py_compile main.py taptype/*.py
+	$(BIN)/python -m pytest
 
 clean:
-	rm -rf __pycache__ taptype/__pycache__ .pytest_cache
-	rm -rf build dist *.egg-info
+	rm -rf __pycache__ taptype/__pycache__ .pytest_cache .ruff_cache .mypy_cache
+	rm -rf build dist *.egg-info .coverage htmlcov coverage.xml
 	rm -f assets/click.wav /tmp/taptype_click.wav
 	find . -name "*.pyc" -delete
 
 uninstall:
-	deactivate 2>/dev/null || true; rm -rf $(VENV)
-	rm -rf ~/.cache/taptype 2>/dev/null || true
-	@echo "✓ venv silindi — tertemiz"
-
-fmt:
-	$(BIN)/python -m py_compile taptype/*.py && echo "✓ syntax ok"
+	rm -rf $(VENV)
+	rm -rf ~/.cache/taptype
+	@echo "✓ venv and cache removed"
