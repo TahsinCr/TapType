@@ -127,3 +127,10 @@ def attr_accent() -> int:
 def attr_success() -> int:
     """Success attribute for high accuracy stats."""
     return _color_pair(7) | curses.A_BOLD
+
+
+def attr_mode_badge(is_default: bool) -> int:
+    """Highlight attribute for the active typing mode pill in the header."""
+    if is_default:
+        return _color_pair(10) | curses.A_BOLD
+    return _color_pair(7) | curses.A_BOLD | curses.A_REVERSE

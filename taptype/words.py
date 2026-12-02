@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 import random
 
 # Curated lowercase a-z English vocabulary (~5186 words) for typing practice.
@@ -587,6 +587,31 @@ _RAW_WORDS: tuple[str, ...] = (
 )
 
 
+_RAW_WORDS_200: tuple[str, ...] = (
+    "the", "be", "of", "and", "a", "to", "in", "he", "have", "it",
+    "that", "for", "they", "with", "as", "not", "on", "she", "at", "by",
+    "this", "we", "you", "do", "but", "from", "or", "which", "one", "would",
+    "all", "will", "there", "say", "who", "make", "when", "can", "more", "if",
+    "no", "man", "out", "other", "so", "what", "time", "up", "go", "about",
+    "than", "into", "could", "state", "only", "new", "year", "some", "take", "come",
+    "these", "know", "see", "use", "get", "like", "then", "first", "any", "work",
+    "now", "may", "such", "give", "over", "think", "most", "even", "find", "day",
+    "also", "after", "way", "many", "must", "look", "before", "great", "back", "through",
+    "long", "where", "much", "should", "well", "people", "down", "own", "just", "because",
+    "good", "each", "those", "feel", "seem", "how", "high", "too", "place", "little",
+    "world", "very", "still", "nation", "hand", "old", "life", "tell", "write", "become",
+    "here", "show", "house", "both", "between", "need", "mean", "call", "develop", "under",
+    "last", "right", "move", "thing", "general", "school", "never", "same", "another", "begin",
+    "while", "number", "part", "turn", "real", "leave", "might", "want", "point", "form",
+    "off", "child", "few", "small", "since", "against", "ask", "late", "home", "interest",
+    "large", "person", "end", "open", "public", "follow", "during", "present", "without", "again",
+    "hold", "govern", "around", "possible", "head", "consider", "word", "program", "problem",
+    "however", "lead", "system", "set", "order", "eye", "plan", "run", "keep", "face",
+    "fact", "group", "play", "stand", "increase", "early", "course", "change", "help", "line",
+    "name",
+)
+
+
 def _clean_words(raw_words: Iterable[str]) -> list[str]:
     """Normalize to lowercase ASCII a-z words and deduplicate preserving order."""
     cleaned: list[str] = []
@@ -601,36 +626,44 @@ def _clean_words(raw_words: Iterable[str]) -> list[str]:
     return cleaned
 
 
-WORDS: list[str] = _clean_words(_RAW_WORDS)
+WORDS_200: tuple[str, ...] = tuple(_clean_words(_RAW_WORDS_200))
+WORDS_5K: tuple[str, ...] = tuple(_clean_words(_RAW_WORDS))
+WORDS: tuple[str, ...] = WORDS_200
 WORD_COUNT: int = len(WORDS)
 
 
-def generate_sequence(n: int = 200, seed: int | None = None) -> list[str]:
-    """Generate ``n`` shuffled words, avoiding repeats within an 8-word window."""
+def generate_sequence(
+    n: int = 200,
+    seed: int | None = None,
+    pool: Sequence[str] | None = None,
+) -> list[str]:
+    """Generate ``n`` uniformly chosen words, avoiding repeats in a recent window.
+
+    When ``pool`` is provided, words are drawn from ``pool`` instead of ``WORDS``.
+    """
     if n < 0:
         raise ValueError(f"n must be non-negative, got {n}")
-    if n == 0 or not WORDS:
+    source: Sequence[str] = WORDS if pool is None else pool
+    if n == 0 or not source:
         return []
 
     rng = random.Random(seed)
-    pool = WORDS[:]
-    rng.shuffle(pool)
+    work_pool = list(source)
+    distinct_count = len(set(work_pool))
+    if distinct_count <= 1:
+        return [work_pool[0]] * n
 
-    window = min(8, max(0, len(pool) - 1))
+    # Keep a small avoidance window so repeats never occur back-to-back without
+    # constraining uniform randomness on 200-word or smaller pools.
+    window = min(4, distinct_count - 1)
     recent: deque[str] = deque(maxlen=window)
     result: list[str] = []
-    idx = 0
 
     while len(result) < n:
-        if idx >= len(pool):
-            rng.shuffle(pool)
-            idx = 0
-        cand = pool[idx]
-        idx += 1
-        if window and cand in recent and idx < len(pool) and pool[idx] not in recent:
+        cand = rng.choice(work_pool)
+        if cand in recent:
             continue
         result.append(cand)
-        if window:
-            recent.append(cand)
+        recent.append(cand)
 
     return result

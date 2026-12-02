@@ -3,8 +3,17 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Callable, List, Sequence, Tuple
+from typing import Callable, List, Optional, Sequence, Tuple
 
+from .modes import (
+    DEFAULT_MODE_ID,
+    SubMode,
+    TypingMode,
+    get_mode,
+    get_submode,
+    next_mode,
+    step_submode as registry_step_submode,
+)
 from .words import generate_sequence
 
 MODES: Tuple[int, ...] = (30, 50)
@@ -30,11 +39,20 @@ class FinalStats:
     correct_spaces: int
     total_spaces: int
     raw_chars: int
+    mode_id: str = DEFAULT_MODE_ID
+    mode_label: str = "english"
+    submode_id: str = "standard"
+    submode_label: str = "standard"
 
     @property
     def chars_str(self) -> str:
         """Return formatted 'correct/total' character count."""
         return f"{self.correct_chars + self.correct_spaces}/{self.raw_chars}"
+
+    @property
+    def mode_display(self) -> str:
+        """Return formatted 'mode · submode' display string."""
+        return f"{self.mode_label} · {self.submode_label}"
 
 
 def _tally_word(
@@ -91,8 +109,34 @@ def compute_final_stats(
     inputs: Sequence[str],
     cur_word: int,
     elapsed: float,
+    *,
+    mode_id: str = DEFAULT_MODE_ID,
+    mode_label: str | None = None,
+    submode_id: str | None = None,
+    submode_label: str | None = None,
 ) -> FinalStats:
     """Compute final WPM, raw WPM, accuracy, and character breakdown."""
+    resolved_mode_label = mode_label if mode_label is not None else get_mode(mode_id).label
+    if submode_id is None and submode_label is None:
+        try:
+            default_sub = get_submode(mode_id)
+            resolved_submode_id = default_sub.id
+            resolved_submode_label = default_sub.label
+        except ValueError:
+            resolved_submode_id = "default"
+            resolved_submode_label = "default"
+    elif submode_id is not None and submode_label is None:
+        resolved_submode_id = submode_id
+        try:
+            resolved_submode_label = get_submode(mode_id, submode_id).label
+        except ValueError:
+            resolved_submode_label = submode_id
+    elif submode_id is None and submode_label is not None:
+        resolved_submode_id = submode_label
+        resolved_submode_label = submode_label
+    else:
+        resolved_submode_id = submode_id or ""
+        resolved_submode_label = submode_label or ""
     correct_chars = 0
     incorrect_chars = 0
     extra_chars = 0
@@ -139,6 +183,10 @@ def compute_final_stats(
             correct_spaces=0,
             total_spaces=0,
             raw_chars=0,
+            mode_id=mode_id,
+            mode_label=resolved_mode_label,
+            submode_id=resolved_submode_id,
+            submode_label=resolved_submode_label,
         )
 
     mins = max(elapsed, 1.0) / 60.0
@@ -157,6 +205,10 @@ def compute_final_stats(
         correct_spaces=correct_spaces,
         total_spaces=total_spaces,
         raw_chars=raw_chars,
+        mode_id=mode_id,
+        mode_label=resolved_mode_label,
+        submode_id=resolved_submode_id,
+        submode_label=resolved_submode_label,
     )
 
 
@@ -181,10 +233,12 @@ def build_lines(words: Sequence[str], available_w: int) -> List[List[int]]:
 
 @dataclass
 class TypingSession:
-    """Mutable state for a single typing test and mode configuration."""
+    """Mutable state for a single typing test and mode/sub-mode configuration."""
 
     mode_idx: int = 0
-    word_generator: Callable[[int], List[str]] = generate_sequence
+    word_generator: Optional[Callable[[int], List[str]]] = None
+    mode_id: str = DEFAULT_MODE_ID
+    submode_id: Optional[str] = None
     duration: int = field(init=False)
     words: List[str] = field(init=False)
     inputs: List[str] = field(init=False)
@@ -200,16 +254,54 @@ class TypingSession:
     raw_history: List[int] = field(default_factory=list, init=False)
     last_second: int = field(default=-1, init=False)
     words_version: int = field(default=0, init=False)
+    _submode_by_mode: dict[str, str] = field(default_factory=dict, init=False, repr=False)
 
     def __post_init__(self) -> None:
-        self.reset(self.mode_idx)
+        self.reset(
+            self.mode_idx,
+            new_mode_id=self.mode_id,
+            new_submode_id=self.submode_id,
+        )
 
-    def reset(self, new_mode_idx: int | None = None) -> None:
-        """Reset test state, optionally switching to a new mode index."""
+    @property
+    def active_mode(self) -> TypingMode:
+        """Return the active main ``TypingMode`` configuration."""
+        return get_mode(self.mode_id)
+
+    @property
+    def active_submode(self) -> SubMode:
+        """Return the active ``SubMode`` configuration."""
+        return get_submode(self.mode_id, self.submode_id)
+
+    def _generate_words(self, count: int) -> List[str]:
+        if self.word_generator is not None:
+            return list(self.word_generator(count))
+        return generate_sequence(count, pool=self.active_submode.words)
+
+    def reset(
+        self,
+        new_mode_idx: int | None = None,
+        new_mode_id: str | None = None,
+        new_submode_id: str | None = None,
+    ) -> None:
+        """Reset test state, optionally switching duration, main mode, or sub-mode."""
         if new_mode_idx is not None:
             self.mode_idx = new_mode_idx
+        mode = get_mode(new_mode_id if new_mode_id is not None else self.mode_id)
+        self.mode_id = mode.id
+
+        if new_submode_id is not None:
+            sub = get_submode(mode.id, new_submode_id)
+        elif new_mode_id is not None:
+            remembered = self._submode_by_mode.get(mode.id)
+            sub = get_submode(mode.id, remembered)
+        else:
+            sub = get_submode(mode.id, self.submode_id)
+
+        self.submode_id = sub.id
+        self._submode_by_mode[mode.id] = sub.id
         self.duration = MODES[self.mode_idx]
-        self.words = list(self.word_generator(INITIAL_WORDS))
+        self.words = self._generate_words(INITIAL_WORDS)
         self.inputs = [""] * len(self.words)
         self.cur_word = 0
         self.started = False
@@ -223,6 +315,18 @@ class TypingSession:
         self.raw_history = []
         self.last_second = -1
         self.words_version += 1
+
+    def cycle_mode(self) -> TypingMode:
+        """Switch to the next main mode (restoring its last sub-mode) and start fresh."""
+        nxt = next_mode(self.mode_id)
+        self.reset(new_mode_id=nxt.id)
+        return nxt
+
+    def step_submode(self, delta: int = 1) -> SubMode:
+        """Step forward or backward among sub-modes of the active main mode."""
+        nxt_sub = registry_step_submode(self.mode_id, self.active_submode.id, delta=delta)
+        self.reset(new_submode_id=nxt_sub.id)
+        return nxt_sub
 
     def _start_if_needed(self, now: float) -> None:
         if not self.started:
@@ -282,8 +386,10 @@ class TypingSession:
         return live_wpm, min(100.0, live_acc)
 
     def type_char(self, ch: str, now: float) -> Tuple[bool, bool]:
-        """Process a typed character. Returns (accepted, is_correct)."""
+        """Process a typed printable ASCII character. Returns (accepted, is_correct)."""
         if self.finished or self.cur_word >= len(self.words):
+            return False, False
+        if not ch or len(ch) != 1 or not (33 <= ord(ch) <= 126):
             return False, False
 
         cur = self.inputs[self.cur_word]
@@ -317,7 +423,7 @@ class TypingSession:
 
         self.cur_word += 1
         if self.cur_word >= len(self.words) - REPLENISH_THRESHOLD:
-            more = list(self.word_generator(REPLENISH_BATCH))
+            more = self._generate_words(REPLENISH_BATCH)
             self.words.extend(more)
             self.inputs.extend([""] * len(more))
             self.words_version += 1
@@ -351,6 +457,15 @@ class TypingSession:
 
     def final_stats(self) -> FinalStats:
         """Compute final statistics for the current session."""
+        mode = self.active_mode
+        sub = self.active_submode
         return compute_final_stats(
-            self.words, self.inputs, self.cur_word, self.elapsed
+            self.words,
+            self.inputs,
+            self.cur_word,
+            self.elapsed,
+            mode_id=mode.id,
+            mode_label=mode.label,
+            submode_id=sub.id,
+            submode_label=sub.label,
         )

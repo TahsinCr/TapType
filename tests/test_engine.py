@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 
+from taptype.code_words import CODE_FULL_WORDS_BY_LANG, CODE_WORDS
 from taptype.engine import (
     INITIAL_WORDS,
     MAX_EXTRA_CHARS,
@@ -15,6 +16,8 @@ from taptype.engine import (
     compute_final_stats,
     visible_correct_chars,
 )
+from taptype.modes import DEFAULT_MODE_ID, get_mode, get_submode
+from taptype.words import WORDS, WORDS_200, WORDS_5K, WORDS_200, WORDS_5K
 
 
 def _fixed_words(n: int) -> list[str]:
@@ -163,3 +166,128 @@ class EngineTests(unittest.TestCase):
         # "gamma" = 5 -> line 1
         # "superlongword" = 13 (> 10) -> own line 2
         self.assertEqual(lines, [[0, 1], [2], [3]])
+
+    def test_session_code_mode_and_replenish(self) -> None:
+        session = TypingSession(mode_id="code", submode_id="python")
+        py_set = set(CODE_FULL_WORDS_BY_LANG["python"])
+        self.assertEqual(session.mode_id, "code")
+        self.assertEqual(session.submode_id, "python")
+        self.assertEqual(session.active_mode, get_mode("code"))
+        self.assertEqual(session.active_submode, get_submode("code", "python"))
+        self.assertEqual(len(session.words), INITIAL_WORDS)
+        self.assertTrue(set(session.words).issubset(py_set))
+
+        # Replenishing draws from the active sub-mode pool too
+        target = INITIAL_WORDS - REPLENISH_THRESHOLD
+        while session.cur_word < target:
+            session.type_char("a", now=1.0)
+            session.advance_word(now=1.1)
+        self.assertEqual(len(session.words), INITIAL_WORDS + REPLENISH_BATCH)
+        self.assertTrue(set(session.words).issubset(py_set))
+
+    def test_cycle_mode_step_submode_and_per_mode_memory(self) -> None:
+        session = TypingSession()
+        self.assertEqual(session.mode_id, "english")
+        self.assertEqual(session.submode_id, "standard")
+        self.assertTrue(set(session.words).issubset(set(WORDS_200)))
+
+        # Step english sub-mode: standard -> 5k -> standard
+        sub1 = session.step_submode(1)
+        self.assertEqual(sub1.id, "5k")
+        self.assertEqual(session.submode_id, "5k")
+        self.assertTrue(set(session.words).issubset(set(WORDS_5K)))
+
+        session.type_char("t", now=5.0)
+        self.assertTrue(session.started)
+        prev_version = session.words_version
+
+        # Cycle main mode english -> code (defaults to 'all')
+        nxt_mode = session.cycle_mode()
+        self.assertEqual(nxt_mode.id, "code")
+        self.assertEqual(session.mode_id, "code")
+        self.assertEqual(session.submode_id, "all")
+        self.assertFalse(session.started)
+        self.assertEqual(session.cur_word, 0)
+        self.assertEqual(session.total_keystrokes, 0)
+        self.assertGreater(session.words_version, prev_version)
+        self.assertTrue(set(session.words).issubset(set(CODE_WORDS)))
+
+        # Step code sub-mode forward to python and backward with wrap-around
+        self.assertEqual(session.step_submode(1).id, "python")
+        self.assertEqual(session.submode_id, "python")
+        self.assertTrue(set(session.words).issubset(set(CODE_FULL_WORDS_BY_LANG["python"])))
+        self.assertEqual(session.step_submode(-1).id, "all")
+        self.assertEqual(session.step_submode(-1).id, "sql")
+        self.assertEqual(session.step_submode(1).id, "all")
+        self.assertEqual(session.step_submode(1).id, "python")
+
+        # Cycling back to english restores '5k', and cycling back to code restores 'python'
+        self.assertEqual(session.cycle_mode().id, "english")
+        self.assertEqual(session.submode_id, "5k")
+        self.assertEqual(session.cycle_mode().id, "code")
+        self.assertEqual(session.submode_id, "python")
+
+        session.reset(new_mode_id="english", new_submode_id="standard")
+        self.assertEqual((session.mode_id, session.submode_id), ("english", "standard"))
+        self.assertTrue(set(session.words).issubset(set(WORDS)))
+
+        with self.assertRaises(ValueError):
+            session.reset(new_mode_id="unknown")
+        with self.assertRaises(ValueError):
+            session.reset(new_mode_id="english", new_submode_id="python")
+
+    def test_typing_code_words_and_printable_ascii_tokens(self) -> None:
+        # Lowercase code tokens from CODE_WORDS
+        tokens = ["usestate", "flatlist", "printf", "malloc", "select", "goroutine"]
+        session = TypingSession(
+            mode_id="code",
+            submode_id="python",
+            word_generator=lambda n: (tokens * ((n // len(tokens)) + 1))[:n],
+        )
+        for idx, tok in enumerate(tokens):
+            for ch in tok:
+                accepted, correct = session.type_char(ch, now=1.0 + idx)
+                self.assertEqual((accepted, correct), (True, True))
+            self.assertTrue(session.advance_word(now=1.5 + idx))
+
+        stats = session.final_stats()
+        self.assertEqual(stats.mode_id, "code")
+        self.assertEqual(stats.mode_label, "code")
+        self.assertEqual(stats.submode_id, "python")
+        self.assertEqual(stats.submode_label, "python")
+        self.assertEqual(stats.mode_display, "code · python")
+        self.assertEqual(stats.acc, 100.0)
+
+        # Engine also cleanly accepts uppercase, underscores, dots, colons, and symbols
+        symbol_tokens = ["std::vector", "FlatList", "console.log", "use_state", "#define", "$var"]
+        sym_session = TypingSession(word_generator=lambda n: (symbol_tokens * ((n // len(symbol_tokens)) + 1))[:n])
+        for idx, tok in enumerate(symbol_tokens):
+            for ch in tok:
+                accepted, correct = sym_session.type_char(ch, now=2.0 + idx)
+                self.assertEqual((accepted, correct), (True, True), f"failed on {ch!r} in {tok!r}")
+            self.assertTrue(sym_session.advance_word(now=2.5 + idx))
+
+        # Control chars, spaces, multi-char strings, and non-ASCII are rejected by type_char
+        for bad in ("", "ab", " ", "\n", "\x1b", "é"):
+            self.assertEqual(sym_session.type_char(bad, now=10.0), (False, False))
+
+    def test_compute_final_stats_tracks_mode_metadata(self) -> None:
+        stats = compute_final_stats(
+            ["async", "await"],
+            ["async", "await"],
+            cur_word=2,
+            elapsed=12.0,
+            mode_id="code",
+            submode_id="python",
+        )
+        self.assertEqual(stats.mode_id, "code")
+        self.assertEqual(stats.mode_label, "code")
+        self.assertEqual(stats.submode_id, "python")
+        self.assertEqual(stats.submode_label, "python")
+        self.assertEqual(stats.mode_display, "code · python")
+
+        empty_code = compute_final_stats(["async"], [""], cur_word=0, elapsed=0.0, mode_id="code")
+        self.assertEqual(empty_code.mode_id, "code")
+        self.assertEqual(empty_code.mode_label, "code")
+        self.assertEqual(empty_code.submode_id, "all")
+        self.assertEqual(empty_code.submode_label, "all")

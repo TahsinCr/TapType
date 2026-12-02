@@ -1,17 +1,32 @@
-"""Tests for taptype CLI entry points."""
+"""Tests for taptype CLI entry points and TUI mode/key handling."""
 
 from __future__ import annotations
 
+import curses
 import io
 import os
 import subprocess
 import sys
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
-from taptype import __version__
-from taptype.app import main
+from taptype import __version__, sound
+from taptype.app import (
+    MIN_TERM_H,
+    MIN_TERM_W,
+    _build_parser,
+    _draw_footer,
+    _draw_header,
+    _draw_result,
+    _event_loop,
+    _is_typing_protected,
+    main,
+)
+from taptype.code_words import CODE_FULL_WORDS_BY_LANG, CODE_WORDS
+from taptype.engine import FinalStats, TypingSession
+from taptype.modes import DEFAULT_MODE_ID, get_mode, get_submode, mode_ids
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -56,3 +71,236 @@ class CliTests(unittest.TestCase):
         )
         self.assertEqual(res.returncode, 0)
         self.assertIn(__version__, res.stdout)
+
+    def test_cli_mode_flag_parsing_and_validation(self) -> None:
+        parser = _build_parser()
+        default_args = parser.parse_args([])
+        self.assertEqual(default_args.mode, DEFAULT_MODE_ID)
+        self.assertIsNone(default_args.submode)
+
+        for argv, expected_mode, expected_sub in (
+            (["--mode", "code"], "code", None),
+            (["-m", "code", "-s", "python"], "code", "python"),
+            (["--mode=CODE:SWIFT"], "code:swift", None),
+            (["--mode", "  CoDe ", "--submode", " C++ "], "code", "c++"),
+            (["--mode=ENGLISH:5K"], "english:5k", None),
+        ):
+            parsed = parser.parse_args(argv)
+            self.assertEqual(parsed.mode, expected_mode)
+            self.assertEqual(parsed.submode, expected_sub)
+
+        for bad_argv in (
+            ["--mode", "invalid_mode"],
+            ["--mode", "code:unknown"],
+            ["--mode", "english", "--submode", "python"],
+            ["--mode", "code:python", "--submode", "swift"],
+        ):
+            err_buf = io.StringIO()
+            with redirect_stderr(err_buf), self.assertRaises(SystemExit) as ctx:
+                main(bad_argv)
+            self.assertEqual(ctx.exception.code, 2)
+
+        help_buf = io.StringIO()
+        with redirect_stdout(help_buf), self.assertRaises(SystemExit) as ctx:
+            main(["--help"])
+        self.assertEqual(ctx.exception.code, 0)
+        help_text = help_buf.getvalue()
+        self.assertIn("--mode", help_text)
+        self.assertIn("--submode", help_text)
+        for mode_id in mode_ids():
+            self.assertIn(mode_id, help_text)
+
+    def test_main_passes_selected_mode_and_submode_to_curses_wrapper(self) -> None:
+        cases = (
+            ([], "english", "standard"),
+            (["--mode", "code"], "code", "all"),
+            (["--mode", "code:python"], "code", "python"),
+            (["-m", "code", "-s", "swift"], "code", "swift"),
+            (["--mode", "english:5k"], "english", "5k"),
+            (["--mode", "normal"], "english", "standard"),
+            (["--mode", "english5k"], "english", "5k"),
+        )
+        for argv, exp_mode, exp_sub in cases:
+            with patch("taptype.app.curses.wrapper") as mock_wrapper, patch("taptype.app.sound.shutdown"):
+                rc = main(argv)
+            self.assertEqual(rc, 0)
+            self.assertEqual(mock_wrapper.call_count, 1)
+            self.assertEqual(mock_wrapper.call_args.args[1:], (exp_mode, exp_sub))
+
+    def test_typing_protection_prevents_shortcut_hijack(self) -> None:
+        # Pure lowercase word: shortcuts Q/M/C/1/2 are NOT hijacked,
+        # while characters present in target word (e.g. 'c' in 'async') are protected.
+        session = TypingSession(mode_id="code", word_generator=lambda n: ["async"] * n)
+        self.assertFalse(_is_typing_protected(session, "C"))
+        session.type_char("a", now=1.0)
+        self.assertTrue(session.started)
+        self.assertFalse(_is_typing_protected(session, "C"))
+        self.assertFalse(_is_typing_protected(session, "Q"))
+        self.assertFalse(_is_typing_protected(session, "M"))
+        self.assertTrue(_is_typing_protected(session, "c"))
+
+        # Mixed-case / symbol word: Q/M/C/1/2 must defer to typing mid-test
+        sym_session = TypingSession(word_generator=lambda n: ["FlatList"] * n)
+        self.assertFalse(_is_typing_protected(sym_session, "Q"))  # not started yet
+        sym_session.type_char("F", now=1.0)
+        for key in ("Q", "M", "C", "1", "2", "L"):
+            self.assertTrue(_is_typing_protected(sym_session, key))
+
+        # Finished session: shortcuts are active again
+        sym_session.finished = True
+        self.assertFalse(_is_typing_protected(sym_session, "Q"))
+
+    def test_event_loop_mode_switching_and_code_typing(self) -> None:
+        class FakeStdscr:
+            def __init__(self, keys: list[int], h: int = 24, w: int = 80) -> None:
+                self._keys = list(keys)
+                self._h = h
+                self._w = w
+                self.writes: list[tuple[int, int, str]] = []
+
+            def timeout(self, _ms: int) -> None:
+                pass
+
+            def getmaxyx(self) -> tuple[int, int]:
+                return (self._h, self._w)
+
+            def erase(self) -> None:
+                self.writes.clear()
+
+            def addstr(self, y: int, x: int, text: str, _attr: int = 0) -> None:
+                self.writes.append((y, x, text))
+
+            def refresh(self) -> None:
+                pass
+
+            def getch(self) -> int:
+                return self._keys.pop(0) if self._keys else ord("Q")
+
+        # Cycle english -> code ('C'), step submode -> python (KEY_RIGHT), switch back to english (Shift+Tab) -> 5k ('S'),
+        # switch back to code ('C') verifying 'python' was remembered, step left ('KEY_LEFT') -> all, step right -> python,
+        # then type a valid code token ("print") and quit with 'Q'.
+        keys = [
+            ord("C"),
+            curses.KEY_RIGHT,
+            curses.KEY_BTAB,
+            ord("S"),
+            ord("C"),
+            curses.KEY_LEFT,
+            curses.KEY_RIGHT,
+            *[ord(ch) for ch in "print"],
+            32,  # space
+            ord("Q"),
+        ]
+        scr = FakeStdscr(keys)
+        with patch("taptype.app.sound.play_click") as mock_click, patch(
+            "taptype.app.sound.play_error"
+        ) as mock_error, patch("taptype.app.sound.set_mute"), patch(
+            "taptype.engine.generate_sequence", side_effect=lambda n, pool=None: ["print"] * n
+        ):
+            _event_loop(scr, initial_mode_id="english", initial_submode_id="standard")
+
+        rendered = " ".join(txt for _, _, txt in scr.writes)
+        self.assertIn("code · python", rendered)
+        self.assertIn("sub", rendered)
+        clicked_keys = [c.kwargs.get("key") for c in mock_click.call_args_list]
+        self.assertEqual(clicked_keys, ["p", "r", "i", "n", "t", " "])
+        mock_error.assert_not_called()
+
+        # Verify Shift+Tab / S into english · 5k renders "english · 5k" on 80x24
+        scr_5k = FakeStdscr([ord("S"), ord("Q")])
+        with patch("taptype.app.sound.set_mute"):
+            _event_loop(scr_5k, initial_mode_id="english", initial_submode_id="standard")
+        self.assertIn("english · 5k", " ".join(txt for _, _, txt in scr_5k.writes))
+
+        # Verify uppercase shortcut keys Q/M/C/S do not hijack typing mid-word on mixed-case tokens
+        sym_keys = [*[ord(ch) for ch in "FlatQMCS12"], 32, ord("Q")]
+        sym_scr = FakeStdscr(sym_keys)
+        with patch("taptype.app.sound.play_click") as mock_click2, patch(
+            "taptype.app.sound.play_error"
+        ) as mock_error2, patch("taptype.app.sound.set_mute") as mock_mute2, patch(
+            "taptype.engine.generate_sequence",
+            side_effect=lambda n, pool=None: ["FlatQMCS12", *["print"] * max(0, n - 1)],
+        ):
+            _event_loop(sym_scr, initial_mode_id="code", initial_submode_id="all")
+
+        self.assertEqual(
+            [c.kwargs.get("key") for c in mock_click2.call_args_list],
+            ["F", "l", "a", "t", "Q", "M", "C", "S", "1", "2", " "],
+        )
+        mock_error2.assert_not_called()
+        self.assertEqual(mock_mute2.call_count, 1)  # only initial mute setup, never toggled by 'M'
+
+    def test_narrow_and_wide_draw_bounds_show_mode_and_submode(self) -> None:
+        class RecordingScr:
+            def __init__(self) -> None:
+                self.writes: list[tuple[int, int, str]] = []
+
+            def addstr(self, y: int, x: int, text: str, _attr: int = 0) -> None:
+                self.writes.append((y, x, text))
+
+        # Verify every narrow (50x16) and wide (80x24) header/footer/result always shows BOTH mode and submode without overflow
+        cases = (
+            ("english", "standard", "eng·std", "english · standard"),
+            ("english", "5k", "english · 5k", "english · 5k"),
+            ("code", "all", "code · all", "code · all"),
+            ("code", "python", "code · python", "code · python"),
+            ("code", "react_native", "code·rn", "code · react native"),
+        )
+        for mode_id, sub_id, expected_narrow, expected_wide in cases:
+            mode = get_mode(mode_id)
+            sub = get_submode(mode_id, sub_id)
+            stats = FinalStats(
+                wpm=65,
+                raw=70,
+                acc=96.5,
+                correct_chars=120,
+                incorrect_chars=3,
+                extra_chars=1,
+                missed_chars=0,
+                correct_spaces=20,
+                total_spaces=21,
+                raw_chars=144,
+                mode_id=mode.id,
+                mode_label=mode.label,
+                submode_id=sub.id,
+                submode_label=sub.label,
+            )
+
+            narrow_scr = RecordingScr()
+            _draw_header(narrow_scr, MIN_TERM_W, mode_idx=0, active_mode=mode, muted=False, active_submode=sub)
+            _draw_footer(narrow_scr, MIN_TERM_W, MIN_TERM_H)
+            _draw_result(
+                narrow_scr,
+                MIN_TERM_H,
+                MIN_TERM_W,
+                stats,
+                [50, 60, 65],
+                [55, 65, 70],
+                30,
+                mode,
+                active_submode=sub,
+            )
+            for y, x, text in narrow_scr.writes:
+                self.assertGreaterEqual(y, 0)
+                self.assertGreaterEqual(x, 0)
+                self.assertLessEqual(x + len(text), MIN_TERM_W, f"overflow on {text!r} at x={x}")
+            narrow_text = "".join(t for _, _, t in narrow_scr.writes)
+            self.assertIn(expected_narrow, narrow_text)
+
+            wide_scr = RecordingScr()
+            _draw_header(wide_scr, 80, mode_idx=0, active_mode=mode, muted=False, active_submode=sub)
+            _draw_footer(wide_scr, 80, 24)
+            _draw_result(
+                wide_scr,
+                24,
+                80,
+                stats,
+                [50, 60, 65],
+                [55, 65, 70],
+                30,
+                mode,
+                active_submode=sub,
+            )
+            wide_text = "".join(t for _, _, t in wide_scr.writes)
+            self.assertIn(expected_wide, wide_text)
+            self.assertIn(f"{len(sub.words)} {sub.label} pool", wide_text)

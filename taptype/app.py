@@ -18,6 +18,13 @@ from .engine import (
     TypingSession,
     build_lines,
 )
+from .modes import (
+    DEFAULT_MODE_ID,
+    MODES,
+    SubMode,
+    TypingMode,
+    parse_mode_spec,
+)
 from .theme import (
     attr_accent,
     attr_caret,
@@ -25,11 +32,12 @@ from .theme import (
     attr_error,
     attr_error_dim,
     attr_main,
+    attr_mode_badge,
     attr_sub,
     attr_sub_dim,
+    attr_success,
     init_colors,
 )
-from .words import WORDS
 
 GRAPH_H = 7
 GRAPH_W = 52
@@ -63,18 +71,28 @@ def _draw_header(
     stdscr: curses.window,
     w: int,
     mode_idx: int,
+    active_mode: TypingMode,
     muted: bool,
+    active_submode: SubMode | None = None,
 ) -> None:
-    """Render minimalist top brand, mode pills, and sound status."""
+    """Render minimalist top brand, duration pills, active mode/submode badge, and sound."""
     logo = "taptype"
     _safe_addstr(
         stdscr, 1, max(0, (w - len(logo)) // 2), logo, attr_sub_dim() | curses.A_BOLD
     )
 
+    sub = active_submode if active_submode is not None else active_mode.default_submode
     y = 3
     snd = "♪ off" if muted else "♪ on"
-    # Total width: " 30s " (5) + " " (1) + " 50s " (5) + "  •  " (5) + "english" (7) + "  •  " (5) + snd (4-5)
-    bar_w = sum(len(lbl) + 2 for lbl in MODE_LABELS) + (len(MODE_LABELS) - 1) + 5 + 7 + 5 + len(snd)
+    sep = "  •  "
+    mode_pill = f" {active_mode.label} · {sub.label} "
+    durations_w = sum(len(lbl) + 2 for lbl in MODE_LABELS) + (len(MODE_LABELS) - 1)
+    bar_w = durations_w + len(sep) + len(mode_pill) + len(sep) + len(snd)
+    if bar_w > w - 6:
+        sep = " • "
+        mode_pill = f" {active_mode.short_label}·{sub.short_label} "
+        bar_w = durations_w + len(sep) + len(mode_pill) + len(sep) + len(snd)
+
     x = max(2, (w - bar_w) // 2)
 
     for i, label in enumerate(MODE_LABELS):
@@ -85,12 +103,21 @@ def _draw_header(
         if i < len(MODE_LABELS) - 1:
             x += 1
 
-    _safe_addstr(stdscr, y, x, "  •  ", attr_sub_dim())
-    x += 5
-    _safe_addstr(stdscr, y, x, "english", attr_sub())
-    x += 7
-    _safe_addstr(stdscr, y, x, "  •  ", attr_sub_dim())
-    x += 5
+    _safe_addstr(stdscr, y, x, sep, attr_sub_dim())
+    x += len(sep)
+    is_base_default = (
+        active_mode.id == DEFAULT_MODE_ID and sub.id == active_mode.default_submode_id
+    )
+    _safe_addstr(
+        stdscr,
+        y,
+        x,
+        mode_pill,
+        attr_mode_badge(is_base_default),
+    )
+    x += len(mode_pill)
+    _safe_addstr(stdscr, y, x, sep, attr_sub_dim())
+    x += len(sep)
     _safe_addstr(stdscr, y, x, snd, attr_sub() if not muted else attr_sub_dim())
 
     line = "─" * max(0, min(w - 8, 56))
@@ -104,9 +131,17 @@ def _draw_footer(stdscr: curses.window, w: int, h: int) -> None:
     y = h - 3
     if y < 6:
         return
-    txt = "tab  restart   •   1 / 2  mode   •   M  sound   •   Q  quit"
-    if len(txt) > w - 4:
-        txt = "tab restart • 1/2 mode • M sound • Q quit"
+    candidates = (
+        "tab  restart   •   1 / 2  time   •   C / shift+tab  mode   •   ← / → / S  sub   •   M  sound   •   Q  quit",
+        "tab restart  •  1/2 time  •  C mode  •  ←/→ sub  •  M sound  •  Q quit",
+        "tab restart • 1/2 time • C mode • ←/→ sub • M sound • Q quit",
+        "tab • 1/2 • C mode • ←/→ sub • M snd • Q quit",
+    )
+    txt = candidates[-1]
+    for candidate in candidates:
+        if len(candidate) <= w - 4:
+            txt = candidate
+            break
     _safe_addstr(stdscr, y, max(0, (w - len(txt)) // 2), txt, attr_sub_dim())
 
 
@@ -275,8 +310,11 @@ def _draw_result(
     wpm_history: Sequence[int],
     raw_history: Sequence[int],
     duration: int,
+    active_mode: TypingMode,
+    active_submode: SubMode | None = None,
 ) -> None:
     """Render the Monkeytype-style end-of-test summary and WPM graph."""
+    sub = active_submode if active_submode is not None else active_mode.default_submode
     y = max(6, h // 2 - 9)
 
     wpm_val = f"{stats.wpm}"
@@ -296,27 +334,44 @@ def _draw_result(
         if w > 74
         else ""
     )
+    is_base_default = (
+        stats.mode_id == DEFAULT_MODE_ID and stats.submode_id == active_mode.default_submode_id
+    )
+    mode_attr = attr_main() if is_base_default else attr_success()
+    mode_display = f"{stats.mode_label} · {stats.submode_label}"
     meta_parts = [
         ("raw ", attr_sub_dim()),
         (f"{stats.raw}", attr_main()),
         ("   •   chars ", attr_sub_dim()),
         (f"{stats.chars_str}", attr_main()),
         (breakdown, attr_sub_dim() | curses.A_DIM),
+        ("   •   mode ", attr_sub_dim()),
+        (mode_display, mode_attr),
         ("   •   time ", attr_sub_dim()),
         (f"{duration}s", attr_main()),
-        ("   •   mode ", attr_sub_dim()),
-        (f"english {duration}s", attr_sub()),
     ]
     meta_len = sum(len(text) for text, _ in meta_parts)
     if meta_len > w - 4:
-        meta_parts = [
+        compact_parts = [
             ("raw ", attr_sub_dim()),
             (f"{stats.raw}", attr_main()),
             ("  •  chars ", attr_sub_dim()),
             (f"{stats.chars_str}", attr_main()),
-            ("  •  time ", attr_sub_dim()),
-            (f"{duration}s", attr_main()),
+            ("  •  ", attr_sub_dim()),
+            (f"{mode_display} {duration}s", mode_attr),
         ]
+        if sum(len(text) for text, _ in compact_parts) <= w - 4:
+            meta_parts = compact_parts
+        else:
+            short_display = f"{active_mode.short_label}·{sub.short_label}"
+            meta_parts = [
+                ("raw ", attr_sub_dim()),
+                (f"{stats.raw}", attr_main()),
+                ("  •  chars ", attr_sub_dim()),
+                (f"{stats.chars_str}", attr_main()),
+                ("  •  ", attr_sub_dim()),
+                (f"{short_display} {duration}s", mode_attr),
+            ]
         meta_len = sum(len(text) for text, _ in meta_parts)
 
     mx = max(2, (w - meta_len) // 2)
@@ -335,13 +390,20 @@ def _draw_result(
     else:
         y += 1
 
-    hint = "tab / enter  restart   •   1 / 2  mode   •   Q  quit"
-    if len(hint) > w - 4:
-        hint = "tab/enter restart • Q quit"
+    hint_candidates = (
+        "tab / enter  restart  •  1/2 time  •  C mode  •  ←/→ sub  •  Q quit",
+        "tab restart • 1/2 time • C mode • ←/→ sub • Q quit",
+        "tab • 1/2 • C mode • ←/→ sub • Q quit",
+    )
+    hint = hint_candidates[-1]
+    for candidate in hint_candidates:
+        if len(candidate) <= w - 4:
+            hint = candidate
+            break
     _safe_addstr(
         stdscr, y + 1, max(0, (w - len(hint)) // 2), hint, attr_sub_dim()
     )
-    pool_hint = f"{len(WORDS)} words pool"
+    pool_hint = f"{len(sub.words)} {sub.label} pool"
     if y + 3 < h - 3:
         _safe_addstr(
             stdscr,
@@ -371,7 +433,23 @@ def _available_width(w: int) -> int:
     return min(available_w, max(1, w - 4))
 
 
-def _run_tui(stdscr: curses.window) -> None:
+def _is_typing_protected(session: TypingSession, ch: str) -> bool:
+    """Return True when single-key shortcuts must defer to typing `ch` mid-test."""
+    if not session.started or session.finished:
+        return False
+    if session.cur_word >= len(session.words):
+        return False
+    target = session.words[session.cur_word]
+    if ch in target:
+        return True
+    return not (target.isascii() and target.isalpha() and target.islower())
+
+
+def _run_tui(
+    stdscr: curses.window,
+    initial_mode_id: str = DEFAULT_MODE_ID,
+    initial_submode_id: str | None = None,
+) -> None:
     """Initialize curses/audio and run the main event loop."""
     if hasattr(curses, "set_escdelay"):
         curses.set_escdelay(25)
@@ -395,14 +473,22 @@ def _run_tui(stdscr: curses.window) -> None:
         pass
 
     try:
-        _event_loop(stdscr)
+        _event_loop(
+            stdscr,
+            initial_mode_id=initial_mode_id,
+            initial_submode_id=initial_submode_id,
+        )
     finally:
         sound.shutdown()
 
 
-def _event_loop(stdscr: curses.window) -> None:
+def _event_loop(
+    stdscr: curses.window,
+    initial_mode_id: str = DEFAULT_MODE_ID,
+    initial_submode_id: str | None = None,
+) -> None:
     """Main curses render and input loop."""
-    session = TypingSession()
+    session = TypingSession(mode_id=initial_mode_id, submode_id=initial_submode_id)
     muted = False
     sound.set_mute(muted)
 
@@ -441,7 +527,16 @@ def _event_loop(stdscr: curses.window) -> None:
             stdscr.erase()
             live_wpm, live_acc = session.live_metrics()
             time_left = int(math.ceil(session.remaining)) if session.remaining > 0 else 0
-            _draw_header(stdscr, w, session.mode_idx, muted)
+            active_mode = session.active_mode
+            active_submode = session.active_submode
+            _draw_header(
+                stdscr,
+                w,
+                session.mode_idx,
+                active_mode,
+                muted,
+                active_submode=active_submode,
+            )
 
             if not session.finished:
                 avail_w = _available_width(w)
@@ -470,6 +565,8 @@ def _event_loop(stdscr: curses.window) -> None:
                     session.wpm_history,
                     session.raw_history,
                     session.duration,
+                    active_mode,
+                    active_submode=active_submode,
                 )
 
             _draw_footer(stdscr, w, h)
@@ -493,28 +590,65 @@ def _event_loop(stdscr: curses.window) -> None:
             needs_redraw = True
             continue
 
-        if key in (3, ord("Q")):
+        if key == 3:
             break
 
-        if key == ord("M"):
-            muted = not muted
-            sound.set_mute(muted)
+        if key == curses.KEY_BTAB:
+            session.cycle_mode()
             needs_redraw = True
             continue
 
-        if key == ord("1"):
-            session.reset(new_mode_idx=0)
+        if key == curses.KEY_LEFT:
+            session.step_submode(-1)
             needs_redraw = True
             continue
-        if key == ord("2"):
-            session.reset(new_mode_idx=1)
+
+        if key == curses.KEY_RIGHT:
+            session.step_submode(1)
             needs_redraw = True
             continue
+
+        typing_protected = 33 <= key <= 126 and _is_typing_protected(session, chr(key))
+
+        if not typing_protected:
+            if key == ord("Q"):
+                break
+
+            if key == ord("M"):
+                muted = not muted
+                sound.set_mute(muted)
+                needs_redraw = True
+                continue
+
+            if key == ord("C"):
+                session.cycle_mode()
+                needs_redraw = True
+                continue
+
+            if key == ord("S"):
+                session.step_submode(1)
+                needs_redraw = True
+                continue
+
+            if key == ord("1"):
+                session.reset(new_mode_idx=0)
+                needs_redraw = True
+                continue
+            if key == ord("2"):
+                session.reset(new_mode_idx=1)
+                needs_redraw = True
+                continue
 
         if session.finished:
             if key == ord("m"):
                 muted = not muted
                 sound.set_mute(muted)
+                needs_redraw = True
+            elif key == ord("c"):
+                session.cycle_mode()
+                needs_redraw = True
+            elif key == ord("s"):
+                session.step_submode(1)
                 needs_redraw = True
             elif key in (10, 13, curses.KEY_ENTER, 9, 27, ord("r"), ord("R")):
                 session.reset()
@@ -560,14 +694,42 @@ def _event_loop(stdscr: curses.window) -> None:
                 sound.play_error(key=ch)
 
 
+def _normalize_mode_arg(value: str) -> str:
+    """Normalize CLI ``--mode`` input before argparse choice validation."""
+    return value.strip().lower()
+
+
 def _build_parser() -> argparse.ArgumentParser:
+    mode_summary = ", ".join(
+        f"{m.id} ({'/'.join(s.id for s in m.submodes)})" for m in MODES
+    )
     parser = argparse.ArgumentParser(
         prog="taptype",
-        description="Minimal, monkeytype-inspired terminal typing test (30s / 50s, lowercase English).",
+        description=(
+            f"Minimal, monkeytype-inspired terminal typing test (30s / 50s; {mode_summary})."
+        ),
         epilog=(
             "in-app keys: type to start | space next word | backspace delete | "
-            "ctrl+backspace clear word | 1/2 mode | Tab restart | M sound | Q quit"
+            "ctrl+backspace clear word | 1/2 time | C or shift+tab mode | "
+            "left/right or S sub-mode | Tab restart | M sound | Q quit"
         ),
+    )
+    parser.add_argument(
+        "-m",
+        "--mode",
+        default=DEFAULT_MODE_ID,
+        type=_normalize_mode_arg,
+        help=(
+            f"Typing mode or mode:submode (e.g. english, english:5k, code, code:python; "
+            f"default: {DEFAULT_MODE_ID})."
+        ),
+    )
+    parser.add_argument(
+        "-s",
+        "--submode",
+        default=None,
+        type=_normalize_mode_arg,
+        help="Optional sub-mode within the selected mode (e.g. standard, 5k, all, python, swift).",
     )
     parser.add_argument(
         "-v",
@@ -586,11 +748,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     elif args_list == ["version"]:
         args_list = ["--version"]
 
-    _build_parser().parse_args(args_list)
+    parser = _build_parser()
+    args = parser.parse_args(args_list)
+    try:
+        selected_mode, selected_submode = parse_mode_spec(args.mode, args.submode)
+    except ValueError as exc:
+        parser.error(str(exc))
 
     os.environ.setdefault("ESCDELAY", "25")
     try:
-        curses.wrapper(_run_tui)
+        curses.wrapper(_run_tui, selected_mode.id, selected_submode.id)
         return 0
     except KeyboardInterrupt:
         return 0
