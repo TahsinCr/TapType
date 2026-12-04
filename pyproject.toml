@@ -1,12 +1,12 @@
 [project]
 name = "taptype"
-version = "1.0.0"
-description = "Minimal, monkeytype-inspired typing test for your terminal"
+version = "1.1.0"
+description = "Terminal typing dojo (LEARN) & minimal speed test (PRACTICE) with zero runtime bloat"
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "MIT" }
 authors = [{ name = "taptype" }]
-keywords = ["typing", "monkeytype", "terminal", "tui", "curses", "wpm", "taptype"]
+keywords = ["typing", "touch-typing", "typing-dojo", "monkeytype", "terminal", "tui", "curses", "wpm", "taptype"]
 classifiers = [
   "Environment :: Console :: Curses",
   "Intended Audience :: End Users/Desktop",

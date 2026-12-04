@@ -16,6 +16,16 @@ PALETTE: dict[str, int] = {
     "error_dim": 167,
     "accent": 220,
     "success": 108,
+    "finger_pinky": 176,
+    "finger_ring": 110,
+    "finger_middle": 114,
+    "finger_index": 220,
+    "finger_thumb": 80,
+    "hand_left": 117,
+    "hand_right": 215,
+    "heat_good": 114,
+    "heat_slow": 220,
+    "heat_bad": 203,
 }
 
 _PAIR_SPECS_256: tuple[tuple[int, int, int], ...] = (
@@ -29,6 +39,16 @@ _PAIR_SPECS_256: tuple[tuple[int, int, int], ...] = (
     (8, PALETTE["error_dim"], -1),
     (9, PALETTE["sub"], -1),
     (10, PALETTE["main"], PALETTE["bg"]),
+    (11, PALETTE["finger_pinky"], -1),
+    (12, PALETTE["finger_ring"], -1),
+    (13, PALETTE["finger_middle"], -1),
+    (14, PALETTE["finger_index"], -1),
+    (15, PALETTE["finger_thumb"], -1),
+    (16, PALETTE["hand_left"], -1),
+    (17, PALETTE["hand_right"], -1),
+    (18, PALETTE["heat_good"], -1),
+    (19, PALETTE["heat_slow"], -1),
+    (20, PALETTE["heat_bad"], -1),
 )
 
 _PAIR_SPECS_BASIC: tuple[tuple[int, int, int], ...] = (
@@ -42,6 +62,16 @@ _PAIR_SPECS_BASIC: tuple[tuple[int, int, int], ...] = (
     (8, curses.COLOR_RED, -1),
     (9, curses.COLOR_WHITE, -1),
     (10, curses.COLOR_WHITE, curses.COLOR_BLACK),
+    (11, curses.COLOR_MAGENTA, -1),
+    (12, curses.COLOR_BLUE, -1),
+    (13, curses.COLOR_GREEN, -1),
+    (14, curses.COLOR_YELLOW, -1),
+    (15, curses.COLOR_CYAN, -1),
+    (16, curses.COLOR_CYAN, -1),
+    (17, curses.COLOR_YELLOW, -1),
+    (18, curses.COLOR_GREEN, -1),
+    (19, curses.COLOR_YELLOW, -1),
+    (20, curses.COLOR_RED, -1),
 )
 
 _initialized = False
@@ -134,3 +164,67 @@ def attr_mode_badge(is_default: bool) -> int:
     if is_default:
         return _color_pair(10) | curses.A_BOLD
     return _color_pair(7) | curses.A_BOLD | curses.A_REVERSE
+
+
+_FINGER_PAIR_MAP: dict[str, int] = {
+    "pinky": 11,
+    "ring": 12,
+    "middle": 13,
+    "index": 14,
+    "thumb": 15,
+}
+
+
+def _finger_pair_id(finger: str) -> int:
+    """Map a finger identifier (e.g. 'L_INDEX', 'pinky', 'THUMB') to its color pair ID."""
+    norm = finger.strip().upper()
+    if norm.startswith("L_") or norm.startswith("R_"):
+        norm = norm[2:]
+    return _FINGER_PAIR_MAP.get(norm.lower(), 5)
+
+
+def attr_finger_key(finger: str, *, active: bool = False, lookahead: bool = False) -> int:
+    """Attribute for a keyboard key colored by its assigned finger zone."""
+    pid = _finger_pair_id(finger)
+    if active:
+        return _color_pair(pid) | curses.A_BOLD | curses.A_REVERSE
+    if lookahead:
+        return _color_pair(pid) | curses.A_DIM
+    return attr_sub()
+
+
+def attr_finger_block(finger: str, *, active: bool = False, lookahead: bool = False) -> int:
+    """Attribute for a finger silhouette block in the equalizer display."""
+    pid = _finger_pair_id(finger)
+    if active:
+        return _color_pair(pid) | curses.A_BOLD
+    if lookahead:
+        return _color_pair(pid) | curses.A_DIM
+    return attr_sub_dim()
+
+
+def attr_hand(hand: str) -> int:
+    """Attribute for left/right hand balance indicators."""
+    norm = hand.strip().lower()
+    if norm == "left":
+        return _color_pair(16) | curses.A_BOLD
+    if norm == "right":
+        return _color_pair(17) | curses.A_BOLD
+    return attr_sub()
+
+
+def attr_heatmap(level: str, *, reverse: bool = True) -> int:
+    """Attribute for post-drill keyboard heatmap ('good', 'slow', 'bad')."""
+    pair_map = {"good": 18, "slow": 19, "bad": 20}
+    pid = pair_map.get(level.strip().lower())
+    if pid is None:
+        return attr_sub_dim()
+    attr = _color_pair(pid) | curses.A_BOLD
+    if reverse:
+        attr |= curses.A_REVERSE
+    return attr
+
+
+def attr_error_flash() -> int:
+    """High-contrast red flash attribute for wrong key presses."""
+    return _color_pair(3) | curses.A_BOLD | curses.A_REVERSE

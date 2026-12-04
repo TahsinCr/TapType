@@ -112,20 +112,36 @@ class CliTests(unittest.TestCase):
 
     def test_main_passes_selected_mode_and_submode_to_curses_wrapper(self) -> None:
         cases = (
-            ([], "english", "standard"),
-            (["--mode", "code"], "code", "all"),
-            (["--mode", "code:python"], "code", "python"),
-            (["-m", "code", "-s", "swift"], "code", "swift"),
-            (["--mode", "english:5k"], "english", "5k"),
-            (["--mode", "normal"], "english", "standard"),
-            (["--mode", "english5k"], "english", "5k"),
+            ([], "english", "standard", "menu", None),
+            (["--mode", "code"], "code", "all", "practice", None),
+            (["--mode", "code:python"], "code", "python", "practice", None),
+            (["-m", "code", "-s", "swift"], "code", "swift", "practice", None),
+            (["--mode", "english:5k"], "english", "5k", "practice", None),
+            (["--mode", "normal"], "english", "standard", "practice", None),
+            (["--mode", "english5k"], "english", "5k", "practice", None),
+            (["-s", "5k"], "english", "5k", "practice", None),
+            (["--learn"], "english", "standard", "learn", "00"),
+            (["--learn", "warmup"], "english", "standard", "learn", "00"),
+            (["--learn", "01"], "english", "standard", "learn", "01"),
         )
-        for argv, exp_mode, exp_sub in cases:
+        for argv, exp_mode, exp_sub, exp_screen, exp_stage in cases:
             with patch("taptype.app.curses.wrapper") as mock_wrapper, patch("taptype.app.sound.shutdown"):
                 rc = main(argv)
             self.assertEqual(rc, 0)
             self.assertEqual(mock_wrapper.call_count, 1)
             self.assertEqual(mock_wrapper.call_args.args[1:], (exp_mode, exp_sub))
+            self.assertEqual(mock_wrapper.call_args.kwargs.get("start_screen"), exp_screen)
+            self.assertEqual(mock_wrapper.call_args.kwargs.get("learn_stage"), exp_stage)
+
+        for bad_learn_argv in (
+            ["--learn", "99"],
+            ["--learn", "--mode", "code"],
+            ["--learn", "01", "-s", "5k"],
+        ):
+            err_buf = io.StringIO()
+            with redirect_stderr(err_buf), self.assertRaises(SystemExit) as ctx:
+                main(bad_learn_argv)
+            self.assertEqual(ctx.exception.code, 2)
 
     def test_typing_protection_prevents_shortcut_hijack(self) -> None:
         # Pure lowercase word: shortcuts Q/M/C/1/2 are NOT hijacked,
@@ -229,6 +245,17 @@ class CliTests(unittest.TestCase):
         )
         mock_error2.assert_not_called()
         self.assertEqual(mock_mute2.call_count, 1)  # only initial mute setup, never toggled by 'M'
+
+        # Verify Esc returns to menu when allow_menu_return=True
+        esc_scr = FakeStdscr([27])
+        with patch("taptype.app.sound.set_mute"):
+            action, _ = _event_loop(
+                esc_scr,
+                initial_mode_id="english",
+                initial_submode_id="standard",
+                allow_menu_return=True,
+            )
+        self.assertEqual(action, "menu")
 
     def test_narrow_and_wide_draw_bounds_show_mode_and_submode(self) -> None:
         class RecordingScr:

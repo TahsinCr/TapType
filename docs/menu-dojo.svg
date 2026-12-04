@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 330" width="920" height="330" role="img" aria-label="taptype GTA-style main menu and borderless LEARN Dojo typing view">
+  <defs>
+    <linearGradient id="cardBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2c2e32"/>
+      <stop offset="100%" stop-color="#242629"/>
+    </linearGradient>
+  </defs>
+
+  <!-- LEFT PANEL: GTA-style Main Menu -->
+  <rect x="1" y="1" width="446" height="328" rx="12" fill="url(#cardBg)" stroke="#3f4145" stroke-width="1.2"/>
+  <circle cx="22" cy="20" r="4" fill="#ca4754" opacity="0.75"/>
+  <circle cx="36" cy="20" r="4" fill="#e2b714" opacity="0.75"/>
+  <circle cx="50" cy="20" r="4" fill="#87af87" opacity="0.75"/>
+  <text x="224" y="24" text-anchor="middle" fill="#646669" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">taptype — launcher</text>
+
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+    <text x="224" y="88" text-anchor="middle" fill="#e2b714" font-size="16" font-weight="700" letter-spacing="3">t a p t y p e</text>
+    <text x="224" y="109" text-anchor="middle" fill="#646669" font-size="11">terminal typing dojo &amp; speed test</text>
+
+    <!-- Selected item with inward-pointing triangles -->
+    <text x="142" y="160" text-anchor="middle" fill="#e2b714" font-size="15" font-weight="700">▶</text>
+    <text x="224" y="160" text-anchor="middle" fill="#f5f5f5" font-size="15" font-weight="700" letter-spacing="2">L E A R N</text>
+    <text x="306" y="160" text-anchor="middle" fill="#e2b714" font-size="15" font-weight="700">◀</text>
+
+    <text x="224" y="194" text-anchor="middle" fill="#7c7e82" font-size="13.5" letter-spacing="1.5">PRACTICE</text>
+
+    <text x="224" y="232" text-anchor="middle" fill="#9a9da3" font-size="11">zero-latency finger &amp; hand dojo</text>
+    <text x="224" y="264" text-anchor="middle" fill="#7c7e82" font-size="11">♪ on</text>
+
+    <line x1="48" y1="286" x2="400" y2="286" stroke="#36383c" stroke-width="1"/>
+    <text x="224" y="308" text-anchor="middle" fill="#646669" font-size="10.5">[ ← / → ] select  ·  [ Enter ] start  ·  [ M ] sound  ·  [ Q ] quit</text>
+  </g>
+
+  <!-- RIGHT PANEL: LEARN Dojo Live View -->
+  <rect x="473" y="1" width="446" height="328" rx="12" fill="url(#cardBg)" stroke="#3f4145" stroke-width="1.2"/>
+  <circle cx="494" cy="20" r="4" fill="#ca4754" opacity="0.75"/>
+  <circle cx="508" cy="20" r="4" fill="#e2b714" opacity="0.75"/>
+  <circle cx="522" cy="20" r="4" fill="#87af87" opacity="0.75"/>
+  <text x="696" y="24" text-anchor="middle" fill="#646669" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">taptype --learn 01</text>
+
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+    <!-- Header -->
+    <text x="696" y="58" text-anchor="middle" fill="#e2b714" font-size="13" font-weight="700">▶  01 · f j  ◀</text>
+    <text x="696" y="76" text-anchor="middle" fill="#646669" font-size="10.5">index finger anchors  ·  drill  ·  masked  ·  ★★☆</text>
+
+    <!-- Clean PRACTICE-style multi-line text -->
+    <text x="536" y="114" fill="#f5f5f5" font-size="14" font-weight="700">ff jj fj jf fjj j</text>
+    <rect x="680" y="100" width="10" height="18" rx="2" fill="#e2b714"/>
+    <text x="685" y="114" text-anchor="middle" fill="#242629" font-size="14" font-weight="700">f</text>
+    <text x="691" y="114" fill="#646669" font-size="14">f fjf jfj ffj jjf</text>
+    <text x="536" y="140" fill="#646669" font-size="14">jff fjf ffj jjf fj jf ff jj jfj fjf</text>
+
+    <!-- Borderless Split Keyboard (Masked) -->
+    <!-- Row 1 -->
+    <text x="556" y="182" fill="#4f5258" font-size="13">·   ·   ·   ·   ·</text>
+    <text x="726" y="182" fill="#4f5258" font-size="13">·   ·   ·   ·   ·</text>
+    <!-- Row 2 (Home Row) -->
+    <text x="564" y="204" fill="#4f5258" font-size="13">·   ·   ·</text>
+    <rect x="647" y="191" width="22" height="17" rx="3" fill="#e2b714"/>
+    <text x="658" y="204" text-anchor="middle" fill="#242629" font-size="13" font-weight="700">f</text>
+    <text x="676" y="204" fill="#4f5258" font-size="13">·</text>
+
+    <text x="734" y="204" fill="#4f5258" font-size="13">·</text>
+    <text x="765" y="204" fill="#9a9da3" font-size="13" font-weight="700">j</text>
+    <text x="794" y="204" fill="#4f5258" font-size="13">·   ·   ·</text>
+    <!-- Row 3 -->
+    <text x="572" y="226" fill="#4f5258" font-size="13">·   ·   ·   ·   ·</text>
+    <text x="742" y="226" fill="#4f5258" font-size="13">·   ·   ·   ·   ·</text>
+
+    <!-- Single-line finger cue -->
+    <text x="696" y="256" text-anchor="middle" fill="#e2b714" font-size="12" font-weight="700">left index</text>
+
+    <!-- Calm status bar -->
+    <text x="696" y="282" text-anchor="middle" fill="#7c7e82" font-size="11">54%   ·   99% acc</text>
+
+    <line x1="518" y1="294" x2="874" y2="294" stroke="#36383c" stroke-width="1"/>
+    <text x="696" y="311" text-anchor="middle" fill="#646669" font-size="10">[←/→] drill · [T] mode · [G] guide · [Tab] restart · [Esc] menu</text>
+  </g>
+</svg>

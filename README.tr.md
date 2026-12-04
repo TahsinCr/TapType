@@ -3,85 +3,111 @@
 </p>
 
 <p align="center">
-  <img src="docs/hero.svg" alt="taptype" width="760" />
+  <img src="docs/hero.svg" alt="taptype — terminal yazma dojosu ve minimal hız testi" width="820" />
 </p>
 
 <p align="center">
-  Terminaliniz için minimal, Monkeytype esintili yazma hızı testi.
+  <strong>Sıfır gecikmeli terminal yazma dojosu &amp; minimal hız testi.</strong><br />
+  <code>LEARN</code> ile sol/sağ el kas hafızanı geliştir veya <code>PRACTICE</code> ile saf WPM akışına dal — %100 offline, sıfır tarayıcı takılması, sıfır dış bağımlılık.
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/python-3.8%2B-323437?style=flat-square&labelColor=232528&color=e2b714" alt="Python 3.8+" />
-  <img src="https://img.shields.io/badge/lisans-MIT-323437?style=flat-square&labelColor=232528&color=45474b" alt="MIT Lisansı" />
-  <img src="https://img.shields.io/badge/modlar-english%20%C2%B7%20code-323437?style=flat-square&labelColor=232528&color=45474b" alt="Modlar: english ve code" />
+  <img src="https://img.shields.io/badge/version-1.1.0-323437?style=flat-square&labelColor=232528&color=e2b714" alt="Sürüm 1.1.0" />
+  <img src="https://img.shields.io/badge/python-3.8%2B-323437?style=flat-square&labelColor=232528&color=7aa2f7" alt="Python 3.8+" />
+  <img src="https://img.shields.io/badge/ba%C4%9F%C4%B1ml%C4%B1l%C4%B1k-s%C4%B1f%C4%B1r%20(stdlib)-323437?style=flat-square&labelColor=232528&color=87af87" alt="Sıfır Bağımlılık" />
+  <img src="https://img.shields.io/badge/modlar-LEARN%20%C2%B7%20PRACTICE-323437?style=flat-square&labelColor=232528&color=e2b714" alt="Modlar: LEARN ve PRACTICE" />
   <img src="https://img.shields.io/badge/platform-macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-323437?style=flat-square&labelColor=232528&color=45474b" alt="macOS, Linux, Windows" />
+  <img src="https://img.shields.io/badge/lisans-MIT-323437?style=flat-square&labelColor=232528&color=45474b" alt="MIT Lisansı" />
 </p>
 
 <br />
 
 <p align="center">
-  <img src="docs/screenshots/typing.png" alt="taptype yazma ekranı" width="49%" />
-  <img src="docs/screenshots/results.png" alt="taptype sonuçlar ve WPM geçmiş grafiği" width="49%" />
+  <img src="docs/menu-dojo.svg" alt="taptype GTA tarzı açılış menüsü ve çerçevesiz LEARN Dojo ekranı" width="840" />
 </p>
 <p align="center">
-  <sub>Canlı yazma ekranı ve sabit altın imleç &nbsp;·&nbsp; Sonuç özeti ve ölçekli WPM geçmiş grafiği</sub>
+  <sub>GTA tarzı açılış menüsü (<code>▶ LEARN ◀</code> / <code>PRACTICE</code>) &nbsp;·&nbsp; Kademeli tuş maskelemeli çerçevesiz split klavyeli <code>LEARN</code> dojosu</sub>
+</p>
+
+<p align="center">
+  <img src="docs/heatmap.svg" alt="taptype Dojo sonuç ekranı, tuş gecikmesi, el dengesi ve klavye ısı haritası" width="840" />
+</p>
+<p align="center">
+  <sub>Ders sonu Dojo telemetrisi: WPM, doğruluk, tuş ritmi (<code>ms ±sapma</code>), Sol/Sağ el dengesi ve tuş bazlı ısı haritası</sub>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/typing.png" alt="taptype PRACTICE yazım ekranı" width="49%" />
+  <img src="docs/screenshots/results.png" alt="taptype PRACTICE sonuç ve WPM grafiği" width="49%" />
+</p>
+<p align="center">
+  <sub><code>PRACTICE</code> canlı hız testi &nbsp;·&nbsp; Sonuç özeti ve ölçekli WPM geçmiş grafiği</sub>
 </p>
 
 ---
 
-## Öne Çıkanlar
+## Neden `taptype`?
 
-- **Birebir Monkeytype motoru** — yazılmamış kelimeler soluk gri, doğru karakterler parlak beyaz, hatalar mercan kırmızısı, fazla karakterler koyu kırmızı; yanıp sönmeyen sabit altın imleç ve yalnızca aktif kelimeyi düzenleyen katı `Backspace` (`Ctrl+Backspace` / `Ctrl+W` aktif kelimeyi tamamen temizler).
-- **2 seviyeli mod sistemi** — `english` (`standard` 200 kelimelik akış, `5k` 5.186 kelimelik havuz) ile `code` (15 dilin tamamı için `all` veya her dil için derinleştirilmiş alt modlar) arasında akıcı geçiş.
-- **Serika Dark 256-renk arayüzü** — ferah satır aralığı ve taşma olmadan `50×16` kadar küçük terminallere bile uyum sağlayan kompakt etiketler (`eng·std`, `code·py`, `code·rn`).
-- **NK Cream mekanik switch sesi** — gerçek MIT lisanslı kayıtlar (`assets/sounds/`); `space`, `backspace`, `enter` ve art arda tekrarsız 5 tuş varyantı RAM'den mikslenir (macOS'ta `AudioQueue`, Linux'ta `libpulse-simple` / CLI yedeği, Windows'ta `winsound`).
-- **Sıfır gereksiz bağımlılık** — macOS ve Linux'ta saf Python 3.8+ standart kütüphanesi (Windows'ta `windows-curses` otomatik kurulur).
+- **İki tam deneyim, tek terminal** — `taptype`'ı GTA tarzı keskin açılış menüsüyle (`▶ LEARN ◀` / `PRACTICE`) aç veya CLI bayraklarıyla istediğin derse ya da hız testine anında atla.
+- **Sıfır gecikmeli `LEARN` Yazma Dojosu** — İlk günden **tamamen kilitsiz** müfredat: **60 sn 4 fazlı `WARMUP`** el ısıtıcı + **12 odaklı antrenman** (`f j` → `d k` → `home row` → `sol/sağ el` → `çapraz ritim` → adaptif `full flow`).
+- **Bilişsel yükü sıfırlayan sade TUI** — `PRACTICE` kalitesinde ferah tipografi (basılmamışlar soluk gri, doğrular **bembeyaz bold**, hatalar mercan kırmızısı) + **çerçevesiz ikiye bölünmüş klavye**, **kademeli tuş maskeleme** (`G`: `masked` / `full` / `blind`) ve tek satır net parmak etiketi (`left index`, `right middle`, `thumb · space`).
+- **Derin motor telemetrisi & klavye ısı haritası** — Tuş başına tepki süresi (`ms`), ritim kararlılığı (`±ms`), Sol vs. Sağ el dengesi, 3 yıldızlı ustalık ve her ders sonunda renkli **klavye ısı haritası**.
+- **2 seviyeli `PRACTICE` hız testi** — `english` (`standard` 200 kelime, `5k` 5.186 kelime) ve `code` (`all` 15 dil karması veya herhangi bir programlama dili) arasında anında geçiş.
+- **NK Cream mekanik switch sesi** — RAM'de mikslenen gerçek MIT lisanslı kayıtlar (`assets/sounds/`) ile gecikmesiz akustik geri bildirim.
+- **Sıfır dış bağımlılık** — macOS ve Linux'ta saf Python 3.8+ standart kütüphanesi (Windows'ta `windows-curses` otomatik kurulur); `50×16` kadar dar terminallerde bile taşmadan çalışır.
 
 ---
 
-## Modlar ve Alt Modlar
+## `LEARN` — Yazma Dojosu
 
-`taptype`, kelime havuzlarını **Ana Modlar** (`english`, `code`) ve **Alt Modlar** şeklinde iki katmanda düzenler. Üst çubukta ve sonuç ekranında ana mod ile alt mod daima birlikte gösterilir; ayrıca her ana mod son seçili alt modunu hatırlar.
+Hiçbir aşama kilitli değildir: uzun süre yazmadıysan `00 · warmup` ile 60 saniyede ellerini ısıt, sıfırdan öğreniyorsan `01` → `12` sırasıyla ilerle ya da zayıf hissettiğin ele/sıraya direkt atla.
 
-| Ana Mod | Alt Mod | Dar Görünüm | Havuz | Açıklama | CLI Bayrağı |
+### Müfredat (`00` Warmup + `01–12` Odaklı Antrenmanlar)
+
+| Aşama | Kısayol | Odak | Açıklama | CLI Örneği |
+|---|---|---|---|---|
+| `00 · warmup` | `warmup` | 4 fazlı otomatik | 60 sn kademeli el ısıtıcı (`f j d k` → home row → uzanışlar → full flow) | `--learn warmup` |
+| `01 · f j` | `fj` | İşaret çapası | Dokunsal çıkıntı yerleşimi ve işaret parmağı ritmi | `--learn 01` |
+| `02 · d k` | `dk` | Orta parmaklar | Orta parmak çapaları ve ritim | `--learn 02` |
+| `03 · s l` | `sl` | Yüzük parmaklar | Yüzük parmağı bağımsızlığı ve kontrolü | `--learn 03` |
+| `04 · a ;` | `a;` | Serçe parmaklar | Serçe çapaları ve tam home row | `--learn 04` |
+| `05 · g h` | `gh` | İç uzanış | İşaret parmağı iç sütun uzanışları | `--learn 05` |
+| `06 · home row` | `home` | `asdfghjkl` | Sadece home row harfleriyle gerçek İngilizce kelimeler | `--learn home` |
+| `07 · left hand` | `left` | Sol el | Sol el izolasyonu ve parmak güçlendirme | `--learn left` |
+| `08 · right hand` | `right` | Sağ el | Sağ el izolasyonu ve parmak güçlendirme | `--learn right` |
+| `09 · top row` | `top` | `qwertyuiop` | Üst sıra uzanışları ve home row bağlantıları | `--learn top` |
+| `10 · bottom row` | `bottom` | `zxcvbnm` | Alt sıra uzanışları ve home row bağlantıları | `--learn bottom` |
+| `11 · alternation` | `alt` | Sol ↔ Sağ | En yüksek ritim akışı için çapraz el kelimeleri | `--learn alt` |
+| `12 · full flow` | `flow` | Adaptif `a–z` | Yavaş/hatalı tuşlara adaptif ağırlık veren tam klavye akışı | `--learn flow` |
+
+### Dojo Özellikleri
+- **3 Rehber Modu (`G`):** `masked` *(varsayılan — aktif olmayan tuşları soluk `·` yapar, görsel gürültüyü sıfırlar)* → `full` *(tüm harfler görünür)* → `blind` *(klavye gizli, saf kas hafızası)*.
+- **3 Çalışma Modu (`T`):** `drill` *(sabit uzunluk)* → `timed` *(60 sn zamanlı)* → `endless` *(∞ kesintisiz akış; istediğin an `Enter` ile bitirip ısı haritasını gör)*.
+- **Yerel İlerleme Kaydı:** En iyi doğruluk, WPM ve 3 yıldız skorları `~/.config/taptype/progress.json` dosyasında saklanır.
+
+---
+
+## `PRACTICE` — Hız Testi Modları
+
+| Ana Mod | Alt Mod | Dar Etiket | Havuz | Açıklama | CLI Bayrağı |
 |---|---|---|---:|---|---|
-| `english` | `standard` | `eng·std` | 200 | Sık kullanılan İngilizce kelimeler (varsayılan) | `--mode english:standard` |
-| `english` | `5k` | `eng·5k` | 5.186 | Genişletilmiş küçük harf İngilizce sözlük | `--mode english:5k` |
-| `code` | `all` | `code·all` | 581 | 15 programlama dilinden çekirdek terimler | `--mode code` |
-| `code` | `<lang>` | `code·<id>` | 99–140 | Dile özel kapsamlı sözlük (çekirdek + genişletilmiş) | `--mode code:<lang>` |
+| `english` | `standard` | `eng·std` | 200 | En sık kullanılan İngilizce kelimeler (varsayılan) | `--mode english:standard` |
+| `english` | `5k` | `eng·5k` | 5.186 | Genişletilmiş İngilizce kelime havuzu | `--mode english:5k` |
+| `code` | `all` | `code·all` | 581 | 15 programlama dilinden çekirdek tokenlar | `--mode code` |
+| `code` | `<dil>` | `code·<id>` | 99–140 | Dile özel çekirdek + genişletilmiş havuz | `--mode code:<dil>` |
 
 <details>
-<summary><strong>15 programlama dili alt modunun tamamı</strong> (tamamı küçük harf ASCII <code>a–z</code>, dil başına 99–140 terim)</summary>
+<summary><strong>15 programlama dili alt modu</strong> (küçük harf ASCII <code>a–z</code>, her biri 99–140 token)</summary>
 
-| Dil | Alt Mod ID | Dar Görünüm | Çekirdek | Genişletilmiş | Toplam | CLI Örneği |
-|---|---|---|---:|---:|---:|---|
-| Python | `python` | `code·py` | 76 | 63 | 139 | `--mode code:python` |
-| JavaScript | `javascript` | `code·js` | 67 | 61 | 128 | `--mode code:javascript` |
-| TypeScript | `typescript` | `code·ts` | 50 | 49 | 99 | `--mode code:typescript` |
-| C++ | `cpp` | `code·c++` | 64 | 54 | 118 | `--mode code:cpp` |
-| C | `c` | `code·c` | 60 | 65 | 125 | `--mode code:c` |
-| C# | `csharp` | `code·c#` | 64 | 56 | 120 | `--mode code:csharp` |
-| Java | `java` | `code·java` | 65 | 56 | 121 | `--mode code:java` |
-| Swift | `swift` | `code·swift` | 73 | 53 | 126 | `--mode code:swift` |
-| Kotlin | `kotlin` | `code·kt` | 76 | 58 | 134 | `--mode code:kotlin` |
-| React Native | `react_native` | `code·rn` | 52 | 53 | 105 | `--mode code:react_native` |
-| HTML | `html` | `code·html` | 62 | 63 | 125 | `--mode code:html` |
-| CSS | `css` | `code·css` | 74 | 66 | 140 | `--mode code:css` |
-| Go | `go` | `code·go` | 57 | 56 | 113 | `--mode code:go` |
-| Rust | `rust` | `code·rs` | 71 | 60 | 131 | `--mode code:rust` |
-| SQL | `sql` | `code·sql` | 70 | 69 | 139 | `--mode code:sql` |
-
-> CLI'da desteklenen kısayol adları: `c++` → `cpp`, `c#` → `csharp`, `react-native` → `react_native` ve eski mod adları `normal` → `english:standard`, `english5k` → `english:5k`.
+`python`, `javascript`, `typescript`, `cpp` (`c++`), `c`, `csharp` (`c#`), `java`, `swift`, `kotlin`, `react_native` (`react-native`), `html`, `css`, `go`, `rust`, `sql`.
 
 </details>
 
 ---
 
-## Hızlı Başlangıç
+## Hızlı Kurulum & Kullanım
 
-**Python 3.8+** ve 256 renk destekli bir terminal (`xterm-256color`, iTerm2, Kitty, Alacritty veya Windows Terminal) gerektirir.
-
-### macOS / Linux
+**Python 3.8+** ve 256 renk destekli terminal (`xterm-256color`, iTerm2, Kitty, Alacritty, Ghostty veya Windows Terminal) gerektirir.
 
 ```bash
 git clone https://github.com/taptype/taptype.git
@@ -93,160 +119,64 @@ pip install .
 python main.py
 ```
 
-Veya `make` ile:
+### CLI Örnekleri
 
 ```bash
-make venv
-source venv/bin/activate
-python main.py
-```
-
-### Windows
-
-<details>
-<summary>PowerShell ve Komut İstemi (CMD)</summary>
-
-**PowerShell:**
-
-```powershell
-git clone https://github.com/taptype/taptype.git
-cd taptype
-
-python -m venv venv
-venv\Scripts\Activate.ps1
-pip install .
-python main.py
-```
-
-**Komut İstemi (CMD):**
-
-```cmd
-git clone https://github.com/taptype/taptype.git
-cd taptype
-
-python -m venv venv
-venv\Scripts\activate.bat
-pip install .
-python main.py
-```
-
-> `pip install .` Windows'ta `windows-curses` paketini otomatik kurar; macOS ve Linux'ta harici paket gerektirmez.
-
-</details>
-
-### CLI Kullanımı
-
-```bash
-python main.py                     # 30s, english · standard (varsayılan)
-python -m taptype                  # Python modülü olarak çalıştır
-python main.py --mode english:5k   # 5.186 kelimelik İngilizce havuz
-python main.py --mode code         # code · all (581 çekirdek terim)
-python main.py --mode code:python  # tek parametrede mod:altmod seçimi
-python main.py -m code -s swift    # ayrı --mode ve --submode bayrakları
-python main.py --help              # seçenekleri ve kısayolları göster
-python main.py --version           # sürümü yazdır
+python main.py                     # GTA tarzı açılış menüsü (LEARN / PRACTICE)
+python main.py --learn             # Doğrudan LEARN (00 · warmup) başlat
+python main.py --learn 01          # Belirli bir aşamaya atla (01..12)
+python main.py --learn home        # Takma adla atla (warmup, fj, home, left, alt, flow)
+python main.py --mode english:5k   # Menüyü atla → 5.186 kelimelik İngilizce testi
+python main.py --mode code:python  # Menüyü atla → Python kod hız testi
+python main.py --help              # Tüm seçenekleri ve kısayolları göster
 ```
 
 ---
 
-## Kısayollar
+## Kontroller
 
+### Ana Menü
 | Tuş | İşlev |
 |---|---|
-| `a`–`z` | İlk tuş vuruşunda sayacı başlat ve yaz |
-| <kbd>Space</kbd> | Aktif kelimeyi tamamla ve sonrakine geç |
-| <kbd>Backspace</kbd> | Aktif kelimedeki son karakteri sil |
-| <kbd>Ctrl</kbd>+<kbd>Backspace</kbd> / <kbd>Ctrl</kbd>+<kbd>W</kbd> | Aktif kelimeyi tamamen temizle |
-| <kbd>Tab</kbd> | Testi yeniden başlat (<kbd>Esc</kbd> sıfırlar; sonuç ekranında <kbd>Enter</kbd> / <kbd>R</kbd> de çalışır) |
-| <kbd>1</kbd> / <kbd>2</kbd> | Test süresini değiştir (`30s` / `50s`) |
-| <kbd>C</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd> | Ana modu değiştir (`english` ↔ `code`; sonuç ekranında `c` de çalışır) |
-| <kbd>←</kbd> / <kbd>→</kbd> / <kbd>S</kbd> | Önceki / sonraki alt moda geç (sonuç ekranında `s` de çalışır) |
-| <kbd>M</kbd> | NK Cream sesini aç/kapat (`m` test sırasında harf olarak yazılır; sonuç ekranında çalışır) |
-| <kbd>Q</kbd> / <kbd>Ctrl</kbd>+<kbd>C</kbd> | Çıkış (`q` her zaman harf olarak yazılır) |
+| <kbd>←</kbd> / <kbd>→</kbd> / <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Tab</kbd> | `LEARN` ve `PRACTICE` arasında geç |
+| <kbd>Enter</kbd> / <kbd>Space</kbd> | Seçili modu başlat |
+| <kbd>M</kbd> | NK Cream sesini aç / kapat |
+| <kbd>Q</kbd> / <kbd>Esc</kbd> / <kbd>Ctrl</kbd>+<kbd>C</kbd> | Çık |
 
-> **Yazma koruması:** Tek tuşlu kısayollar (`1`, `2`, `C`, `S`, `M`, `Q`) büyük harf veya kelime dışı tuşlar kullanır ve karakter aktif hedef kelimenin parçası olduğunda kısayol yerine yazmaya öncelik verir.
+### `LEARN` (Dojo)
+| Tuş | İşlev |
+|---|---|
+| `a`–`z`, `;`, <kbd>Space</kbd> | İlk vuruşta başla ve yaz |
+| <kbd>←</kbd> / <kbd>→</kbd> | `00 · warmup` ve `01–12` aşamaları arasında gez |
+| <kbd>G</kbd> | Klavye rehberini değiştir (`masked` → `full` → `blind`) |
+| <kbd>T</kbd> | Çalışma modunu değiştir (`drill` → `timed` → `endless`) |
+| <kbd>Tab</kbd> | Mevcut dersi yeniden başlat (<kbd>Enter</kbd> / <kbd>R</kbd> sonuç ekranında tekrarlar) |
+| <kbd>Enter</kbd> | Dersi başlat / `endless` oturumunu bitirip ısı haritasını gör |
+| <kbd>M</kbd> | Sesi aç / kapat |
+| <kbd>Esc</kbd> | Ana menüye dön |
+| <kbd>Q</kbd> / <kbd>Ctrl</kbd>+<kbd>C</kbd> | Çık |
 
-### Puanlama
-
-- **WPM** — `(doğru_harf + doğru_boşluk) / 5 / dakika`
-- **Raw WPM** — `ham_karakter / 5 / dakika` *(doğru, hatalı, fazla, eksik ve boşluklar dahil)*
-- **Doğruluk (Acc)** — `doğru_harf / toplam_yazılan_harf * 100`
-
----
-
-## Mimari ve Mod Genişletme
-
-```text
-taptype/
-├── .github/workflows/ci.yml   # Çoklu platform CI (Linux, macOS, Windows)
-├── assets/sounds/             # NK Cream mekanik switch WAV dosyaları + LICENSE
-├── docs/
-│   ├── hero.svg               # Minimal Serika Dark README başlık görseli
-│   └── screenshots/           # Yazma ve sonuç ekran görüntüleri
-├── taptype/
-│   ├── __init__.py            # Paket sürümü
-│   ├── __main__.py            # python -m taptype giriş noktası
-│   ├── app.py                 # Curses arayüzü, CLI, olay döngüsü, WPM grafiği
-│   ├── code_words.py          # 15 dil için çekirdek ve genişletilmiş kod havuzları
-│   ├── engine.py              # TypingSession, satır sarma, puanlama, mod belleği
-│   ├── modes.py               # 2 seviyeli TypingMode / SubMode kaydı ve ayrıştırıcısı
-│   ├── sound.py               # Polifonik RAM mikseri ve platform ses sürücüleri
-│   ├── theme.py               # Serika Dark 256-renk paleti ve curses renk çiftleri
-│   └── words.py               # 200 ve 5.186 kelimelik İngilizce havuz + dizi üretici
-├── tests/                     # Birim ve CLI test paketi
-├── Makefile                   # venv, dev, test, lint, typecheck, check, clean
-├── main.py                    # Giriş noktası (python main.py)
-└── pyproject.toml             # Paket metaverisi ve araç yapılandırması
-```
-
-Tüm modlar, üst çubuk etiketleri, klavye kısayolları ve CLI doğrulaması [`taptype/modes.py`](taptype/modes.py) içindeki `MODES` kaydından beslenir. Yeni bir mod veya alt mod eklemek için yalnızca yeni bir `SubMode` ya da `TypingMode` eklemeniz yeterlidir:
-
-```python
-SubMode(
-    id="vim",
-    label="vim",
-    short_label="vim",
-    description="Common Vim motions and commands",
-    words=("normal", "visual", "buffer", "register", "macro"),
-)
-```
+### `PRACTICE` (Hız Testi)
+| Tuş | İşlev |
+|---|---|
+| `a`–`z` | İlk tuşta zamanlayıcıyı başlat ve yaz |
+| <kbd>Space</kbd> | Kelimeyi onayla ve geç |
+| <kbd>Backspace</kbd> / <kbd>Ctrl</kbd>+<kbd>W</kbd> | Karakter sil / aktif kelimeyi temizle |
+| <kbd>1</kbd> / <kbd>2</kbd> | Süre seç (`30s` / `50s`) |
+| <kbd>C</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd> | Ana mod değiştir (`english` ↔ `code`) |
+| <kbd>←</kbd> / <kbd>→</kbd> / <kbd>S</kbd> | Alt mod değiştir |
+| <kbd>Tab</kbd> / <kbd>Esc</kbd> / <kbd>M</kbd> / <kbd>Q</kbd> | Yeniden başlat / Ana menü / Ses / Çık |
 
 ---
 
-## Geliştirme
+## Geliştirme & Lisans
 
 ```bash
-make dev                                 # pytest, ruff ve mypy ile düzenlenebilir kurulum
-make test                                # pytest çalıştır
-python -m unittest discover -s tests -v  # stdlib unittest paketini çalıştır
-make lint                                # ruff çalıştır
-make typecheck                           # mypy çalıştır
-make check                               # sözdizimi kontrolü + pytest
-make clean                               # önbellek ve derleme artıklarını temizle
+make dev        # pytest, ruff, mypy ile geliştirme kurulumu
+make check      # derleme kontrolü + tüm testler
+make lint       # ruff
+make typecheck  # mypy
 ```
-
----
-
-## Sorun Giderme
-
-- **Ses yok** — Sesi açmak için <kbd>M</kbd> tuşuna basın. Linux'ta `libpulse` (`paplay` / `pw-play`) veya `aplay` kurulu olduğundan emin olun.
-- **Küçük `q`, `m`, `c` veya `s` kısayol tetiklemiyor** — Tasarım gereği küçük harfler doğrudan kelime içine yazılır; <kbd>Shift</kbd> (`Q`, `M`, `C`, `S`), <kbd>Shift</kbd>+<kbd>Tab</kbd> veya <kbd>←</kbd> / <kbd>→</kbd> kullanın.
-- **Renkler soluk** — `echo $TERM` çıktısının `xterm-256color` gibi 256 renk destekli bir terminal olduğunu doğrulayın.
-- **Terminal çok küçük** — Pencereyi en az `50×16` boyutuna büyütün veya <kbd>Q</kbd> ile çıkın.
-
----
-
-## Kaldırma
-
-```bash
-make uninstall
-# veya:
-pip uninstall taptype -y
-```
-
----
-
-## Lisans ve Atıf
 
 - **Kod** — [MIT Lisansı](LICENSE)
-- **Ses kayıtları** — [`assets/sounds/`](assets/sounds/LICENSE) içindeki NK Cream mekanik switch kayıtları (MIT Lisansı)
+- **Sesler** — [`assets/sounds/`](assets/sounds/LICENSE) (NK Cream, MIT Lisansı)

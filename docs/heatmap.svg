@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 270" width="920" height="270" role="img" aria-label="taptype LEARN Dojo results screen with per-key latency, hand balance, and keyboard heatmap">
+  <defs>
+    <linearGradient id="resBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2c2e32"/>
+      <stop offset="100%" stop-color="#242629"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="1" y="1" width="918" height="268" rx="12" fill="url(#resBg)" stroke="#3f4145" stroke-width="1.2"/>
+  <circle cx="22" cy="20" r="4" fill="#ca4754" opacity="0.75"/>
+  <circle cx="36" cy="20" r="4" fill="#e2b714" opacity="0.75"/>
+  <circle cx="50" cy="20" r="4" fill="#87af87" opacity="0.75"/>
+  <text x="460" y="24" text-anchor="middle" fill="#646669" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">taptype — dojo results &amp; keyboard heatmap</text>
+
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+    <!-- Title + Stars -->
+    <text x="460" y="54" text-anchor="middle" fill="#e2b714" font-size="14" font-weight="700">06 · home row   ★★★   NEW BEST</text>
+
+    <!-- Headline metrics row -->
+    <text x="190" y="84" text-anchor="middle" fill="#646669" font-size="10.5">wpm</text>
+    <text x="190" y="108" text-anchor="middle" fill="#e2b714" font-size="22" font-weight="700">74</text>
+
+    <text x="355" y="84" text-anchor="middle" fill="#646669" font-size="10.5">accuracy</text>
+    <text x="355" y="108" text-anchor="middle" fill="#87af87" font-size="22" font-weight="700">98.6%</text>
+
+    <text x="545" y="84" text-anchor="middle" fill="#646669" font-size="10.5">cadence</text>
+    <text x="545" y="108" text-anchor="middle" fill="#f5f5f5" font-size="19" font-weight="700">148ms ±16</text>
+
+    <text x="735" y="84" text-anchor="middle" fill="#646669" font-size="10.5">hand balance</text>
+    <text x="688" y="105" text-anchor="end" fill="#7aa2f7" font-size="12" font-weight="700">L 51%</text>
+    <rect x="696" y="96" width="40" height="10" rx="2" fill="#7aa2f7"/>
+    <rect x="738" y="96" width="38" height="10" rx="2" fill="#e2b714"/>
+    <text x="784" y="105" text-anchor="start" fill="#e2b714" font-size="12" font-weight="700">49% R</text>
+
+    <!-- Borderless Split Keyboard Heatmap -->
+    <!-- Row 1 -->
+    <text x="220" y="148" fill="#4f5258" font-size="13">q    w    e    r    t</text>
+    <text x="520" y="148" fill="#4f5258" font-size="13">y    u    i    o    p</text>
+
+    <!-- Row 2 (Home Row colored heatmap) -->
+    <rect x="218" y="159" width="24" height="19" rx="3" fill="#e2b714"/>
+    <text x="230" y="173" text-anchor="middle" fill="#242629" font-size="13" font-weight="700">a</text>
+
+    <rect x="256" y="159" width="24" height="19" rx="3" fill="#87af87"/>
+    <text x="268" y="173" text-anchor="middle" fill="#242629" font-size="13" font-weight="700">s</text>
+
+    <rect x="294" y="159" width="24" height="19" rx="3" fill="#87af87"/>
+    <text x="306" y="173" text-anchor="middle" fill="#242629" font-size="13" font-weight="700">d</text>
+
+    <rect x="332" y="159" width="24" height="19" rx="3" fill="#87af87"/>
+    <text x="344" y="173" text-anchor="middle" fill="#242629" font-size="13" font-weight="700">f</text>
+
+    <rect x="370" y="159" width="24" height="19" rx="3" fill="#ca4754"/>
+    <text x="382" y="173" text-anchor="middle" fill="#f5f5f5" font-size="13" font-weight="700">g</text>
+
+    <rect x="518" y="159" width="24" height="19" rx="3" fill="#e2b714"/>
+    <text x="530" y="173" text-anchor="middle" fill="#242629" font-size="13" font-weight="700">h</text>
+
+    <rect x="556" y="159" width="24" height="19" rx="3" fill="#87af87"/>
+    <text x="568" y="173" text-anchor="middle" fill="#242629" font-size="13" font-weight="700">j</text>
+
+    <rect x="594" y="159" width="24" height="19" rx="3" fill="#87af87"/>
+    <text x="606" y="173" text-anchor="middle" fill="#242629" font-size="13" font-weight="700">k</text>
+
+    <rect x="632" y="159" width="24" height="19" rx="3" fill="#87af87"/>
+    <text x="644" y="173" text-anchor="middle" fill="#242629" font-size="13" font-weight="700">l</text>
+
+    <rect x="670" y="159" width="24" height="19" rx="3" fill="#4f5258" opacity="0.35"/>
+    <text x="682" y="173" text-anchor="middle" fill="#7c7e82" font-size="13">;</text>
+
+    <!-- Row 3 -->
+    <text x="236" y="200" fill="#4f5258" font-size="13">z    x    c    v    b</text>
+    <text x="536" y="200" fill="#4f5258" font-size="13">n    m    ,    .    /</text>
+
+    <!-- Legend -->
+    <rect x="316" y="220" width="10" height="10" rx="2" fill="#87af87"/>
+    <text x="332" y="229" fill="#7c7e82" font-size="10.5">fast &amp; clean</text>
+
+    <rect x="424" y="220" width="10" height="10" rx="2" fill="#e2b714"/>
+    <text x="440" y="229" fill="#7c7e82" font-size="10.5">slow</text>
+
+    <rect x="492" y="220" width="10" height="10" rx="2" fill="#ca4754"/>
+    <text x="508" y="229" fill="#7c7e82" font-size="10.5">error-prone</text>
+
+    <line x1="160" y1="242" x2="760" y2="242" stroke="#36383c" stroke-width="1"/>
+    <text x="460" y="258" text-anchor="middle" fill="#646669" font-size="10.5">[ Enter / R ] retry   ·   [ ← / → ] next drill   ·   [ Esc ] menu   ·   [ Q ] quit</text>
+  </g>
+</svg>

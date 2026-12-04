@@ -1,3 +1,3 @@
-"""taptype — minimal, monkeytype-inspired terminal typing test."""
+"""taptype — terminal typing dojo & minimal speed test."""
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"

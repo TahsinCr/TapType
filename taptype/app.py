@@ -9,9 +9,11 @@ import math
 import os
 import sys
 import time
-from typing import List, Optional, Sequence, Tuple
+from typing import Any, List, Optional, Sequence, Tuple
 
 from . import __version__, sound
+from .dojo import get_stage
+from .dojo_ui import run_dojo_loop, run_main_menu
 from .engine import (
     FinalStats,
     MODE_LABELS,
@@ -25,6 +27,7 @@ from .modes import (
     TypingMode,
     parse_mode_spec,
 )
+from .progress import ProgressStore
 from .theme import (
     attr_accent,
     attr_caret,
@@ -126,17 +129,27 @@ def _draw_header(
     )
 
 
-def _draw_footer(stdscr: curses.window, w: int, h: int) -> None:
+def _draw_footer(
+    stdscr: curses.window, w: int, h: int, *, allow_menu_return: bool = False
+) -> None:
     """Render minimal keyboard shortcut hints along the bottom of the screen."""
     y = h - 3
     if y < 6:
         return
-    candidates = (
-        "tab  restart   •   1 / 2  time   •   C / shift+tab  mode   •   ← / → / S  sub   •   M  sound   •   Q  quit",
-        "tab restart  •  1/2 time  •  C mode  •  ←/→ sub  •  M sound  •  Q quit",
-        "tab restart • 1/2 time • C mode • ←/→ sub • M sound • Q quit",
-        "tab • 1/2 • C mode • ←/→ sub • M snd • Q quit",
-    )
+    if allow_menu_return:
+        candidates: Tuple[str, ...] = (
+            "tab  restart   •   1 / 2  time   •   C / shift+tab  mode   •   ← / → / S  sub   •   M  sound   •   Esc  menu   •   Q  quit",
+            "tab restart  •  1/2 time  •  C mode  •  ←/→ sub  •  M sound  •  Esc menu  •  Q quit",
+            "tab restart • 1/2 time • C mode • ←/→ sub • M snd • Esc menu • Q quit",
+            "tab • 1/2 • C mode • ←/→ sub • M snd • Q quit",
+        )
+    else:
+        candidates = (
+            "tab  restart   •   1 / 2  time   •   C / shift+tab  mode   •   ← / → / S  sub   •   M  sound   •   Q  quit",
+            "tab restart  •  1/2 time  •  C mode  •  ←/→ sub  •  M sound  •  Q quit",
+            "tab restart • 1/2 time • C mode • ←/→ sub • M sound • Q quit",
+            "tab • 1/2 • C mode • ←/→ sub • M snd • Q quit",
+        )
     txt = candidates[-1]
     for candidate in candidates:
         if len(candidate) <= w - 4:
@@ -449,8 +462,11 @@ def _run_tui(
     stdscr: curses.window,
     initial_mode_id: str = DEFAULT_MODE_ID,
     initial_submode_id: str | None = None,
+    *,
+    start_screen: str = "practice",
+    learn_stage: str | None = None,
 ) -> None:
-    """Initialize curses/audio and run the main event loop."""
+    """Initialize curses/audio and route between Main Menu, LEARN, and PRACTICE."""
     if hasattr(curses, "set_escdelay"):
         curses.set_escdelay(25)
     try:
@@ -472,12 +488,40 @@ def _run_tui(
     except Exception:
         pass
 
+    muted = False
+    sound.set_mute(muted)
+    progress = ProgressStore()
+    active_stage = learn_stage or "00"
+    screen = start_screen
+
     try:
-        _event_loop(
-            stdscr,
-            initial_mode_id=initial_mode_id,
-            initial_submode_id=initial_submode_id,
-        )
+        while True:
+            if screen == "menu":
+                choice, muted = run_main_menu(stdscr, muted=muted)
+                if choice == "quit":
+                    break
+                screen = choice
+            elif screen == "learn":
+                action, muted, active_stage = run_dojo_loop(
+                    stdscr,
+                    initial_stage_id=active_stage,
+                    progress=progress,
+                    muted=muted,
+                )
+                if action == "quit":
+                    break
+                screen = "menu"
+            else:
+                action, muted = _event_loop(
+                    stdscr,
+                    initial_mode_id=initial_mode_id,
+                    initial_submode_id=initial_submode_id,
+                    initial_muted=muted,
+                    allow_menu_return=True,
+                )
+                if action == "quit":
+                    break
+                screen = "menu"
     finally:
         sound.shutdown()
 
@@ -486,10 +530,13 @@ def _event_loop(
     stdscr: curses.window,
     initial_mode_id: str = DEFAULT_MODE_ID,
     initial_submode_id: str | None = None,
-) -> None:
-    """Main curses render and input loop."""
+    *,
+    initial_muted: bool = False,
+    allow_menu_return: bool = False,
+) -> Tuple[str, bool]:
+    """Main curses render and input loop for PRACTICE mode."""
     session = TypingSession(mode_id=initial_mode_id, submode_id=initial_submode_id)
-    muted = False
+    muted = initial_muted
     sound.set_mute(muted)
 
     needs_redraw = True
@@ -516,7 +563,9 @@ def _event_loop(
                 needs_redraw = False
             key = stdscr.getch()
             if key in (3, ord("Q")):
-                break
+                return "quit", muted
+            if allow_menu_return and key == 27:
+                return "menu", muted
             if key == curses.KEY_RESIZE:
                 if hasattr(curses, "update_lines_cols"):
                     curses.update_lines_cols()
@@ -569,7 +618,7 @@ def _event_loop(
                     active_submode=active_submode,
                 )
 
-            _draw_footer(stdscr, w, h)
+            _draw_footer(stdscr, w, h, allow_menu_return=allow_menu_return)
             try:
                 stdscr.refresh()
             except curses.error:
@@ -591,7 +640,7 @@ def _event_loop(
             continue
 
         if key == 3:
-            break
+            return "quit", muted
 
         if key == curses.KEY_BTAB:
             session.cycle_mode()
@@ -612,7 +661,7 @@ def _event_loop(
 
         if not typing_protected:
             if key == ord("Q"):
-                break
+                return "quit", muted
 
             if key == ord("M"):
                 muted = not muted
@@ -640,6 +689,8 @@ def _event_loop(
                 continue
 
         if session.finished:
+            if allow_menu_return and key == 27:
+                return "menu", muted
             if key == ord("m"):
                 muted = not muted
                 sound.set_mute(muted)
@@ -654,6 +705,9 @@ def _event_loop(
                 session.reset()
                 needs_redraw = True
             continue
+
+        if allow_menu_return and key == 27:
+            return "menu", muted
 
         if key in (9, 27):
             session.reset()
@@ -699,6 +753,20 @@ def _normalize_mode_arg(value: str) -> str:
     return value.strip().lower()
 
 
+class _TrackPracticeFlagAction(argparse.Action):
+    """Store option value and mark that user explicitly requested PRACTICE mode."""
+
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: Any,
+        option_string: Optional[str] = None,
+    ) -> None:
+        setattr(namespace, self.dest, values)
+        setattr(namespace, "_explicit_practice", True)
+
+
 def _build_parser() -> argparse.ArgumentParser:
     mode_summary = ", ".join(
         f"{m.id} ({'/'.join(s.id for s in m.submodes)})" for m in MODES
@@ -706,30 +774,42 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="taptype",
         description=(
-            f"Minimal, monkeytype-inspired terminal typing test (30s / 50s; {mode_summary})."
+            f"Minimal, monkeytype-inspired terminal typing test (30s / 50s; {mode_summary}) "
+            "with zero-latency Dojo LEARN mode."
         ),
         epilog=(
             "in-app keys: type to start | space next word | backspace delete | "
             "ctrl+backspace clear word | 1/2 time | C or shift+tab mode | "
-            "left/right or S sub-mode | Tab restart | M sound | Q quit"
+            "left/right or S sub-mode | Tab restart | Esc menu | M sound | Q quit"
         ),
     )
     parser.add_argument(
         "-m",
         "--mode",
+        action=_TrackPracticeFlagAction,
         default=DEFAULT_MODE_ID,
         type=_normalize_mode_arg,
         help=(
             f"Typing mode or mode:submode (e.g. english, english:5k, code, code:python; "
-            f"default: {DEFAULT_MODE_ID})."
+            f"default: {DEFAULT_MODE_ID}). Skips main menu."
         ),
     )
     parser.add_argument(
         "-s",
         "--submode",
+        action=_TrackPracticeFlagAction,
         default=None,
         type=_normalize_mode_arg,
-        help="Optional sub-mode within the selected mode (e.g. standard, 5k, all, python, swift).",
+        help="Optional sub-mode within the selected mode (e.g. standard, 5k, all, python, swift). Skips main menu.",
+    )
+    parser.add_argument(
+        "--learn",
+        nargs="?",
+        const="00",
+        default=None,
+        type=_normalize_mode_arg,
+        metavar="STAGE",
+        help="Launch LEARN (Dojo) mode directly at optional stage (e.g. warmup, 01..12).",
     )
     parser.add_argument(
         "-v",
@@ -755,9 +835,30 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except ValueError as exc:
         parser.error(str(exc))
 
+    explicit_practice = bool(getattr(args, "_explicit_practice", False))
+    learn_stage: Optional[str] = None
+    if args.learn is not None:
+        if explicit_practice:
+            parser.error("--learn cannot be combined with --mode or --submode")
+        try:
+            learn_stage = get_stage(args.learn).id
+        except ValueError as exc:
+            parser.error(str(exc))
+        start_screen = "learn"
+    elif explicit_practice:
+        start_screen = "practice"
+    else:
+        start_screen = "menu"
+
     os.environ.setdefault("ESCDELAY", "25")
     try:
-        curses.wrapper(_run_tui, selected_mode.id, selected_submode.id)
+        curses.wrapper(
+            _run_tui,
+            selected_mode.id,
+            selected_submode.id,
+            start_screen=start_screen,
+            learn_stage=learn_stage,
+        )
         return 0
     except KeyboardInterrupt:
         return 0
